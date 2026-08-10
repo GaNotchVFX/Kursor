@@ -1,61 +1,33 @@
-## Void is now deprecated.
-Void is deprecated and no longer accepting contributions.
-Thank you to everyone who contributed, both with lines of code and support from the community. Void remains open source and is still one of the best references to use when forking VS Code.
+# Kursor
 
+**A free, local-first AI code editor.** Kursor is a fork of
+[Void](https://github.com/voideditor/void) (itself a fork of VS Code),
+rebranded and rebuilt for people who want Cursor-style AI assistance
+without a subscription - and without sending their code anywhere they
+didn't choose.
 
-## Download
+## What makes it Kursor
 
-To view a list of newer Void forks, see [Void Forks](http://github.com/voideditor/void-forks/).
+- **Zero telemetry.** Void's PostHog metrics pipeline is stripped out.
+  The editor makes no analytics calls home.
+- **Local-first AI.** Designed to run against [Ollama](https://ollama.com)
+  with local Qwen models - code never leaves your machine.
+- **Any provider you want.** Works with OpenAI-compatible endpoints:
+  Kimi/Moonshot, Claude (via router), Gemini, TokenRouter's free tier,
+  or plain local Ollama.
+- **VRAM-aware tooling.** Companion panel with a live VRAM guard,
+  eco/boost model switching, and a panic button - built for machines
+  where the GPU is shared with heavy apps.
+- **Cursor-style workflow, free.** Inline autocomplete (FIM), chat,
+  multi-file agent edits via Goose, checkpoints and restore.
 
-To download an old version of Void, see [Releases](https://github.com/voideditor/void/releases).
+## Status
 
-## Forking VS Code
+Unsigned preview builds. Windows SmartScreen will warn until our free
+SignPath OSS certificate is approved. Build from source with
+`npm run gulp vscode-win32-x64` (see build docs).
 
-If you're forking VS Code, you might still want to reference Void's logic, and see our [Codebase Guide](https://github.com/voideditor/void/blob/main/VOID_CODEBASE_GUIDE.md) and [How to Contribute](https://github.com/voideditor/void/blob/main/HOW_TO_CONTRIBUTE.md).
+## License
 
-- We mount React + Tailwind. This is not possible in plain VS Code, and required extending the build pipeline to compile React and [scope](https://github.com/andrewpareles/scope-tailwind) Tailwind ourselves.
-
-- You can copy our GitHub Actions to package, sign, and auto-update Void. VS Code's build pipeline is private, so this is normally very hard.
-
-- Our AI provider code is built from scratch, allowing us to support autocomplete (FIM) and other custom responses. We expose grammars for common `<thinking>` tags, tool tags, etc. Feel free to reference our architecture for using IPC and satisfying CSP.
-
-- Use our custom services to edit files. EditCodeService lets you show diffs as code streams in, even token by token. VoidModelService lets you edit files in the background and syncs OS files with your text buffers.
-
-- Everything we've done is 100% open source. See [repos](https://github.com/orgs/voideditor/repositories) for a complete picture of all the repos that make up Void.
-
-
-
-# Welcome to Void.
-
-<div align="center">
-	<img
-		src="./src/vs/workbench/browser/parts/editor/media/slice_of_void.png"
-	 	alt="Void Welcome"
-		width="300"
-	 	height="300"
-	/>
-</div>
-
-Use AI agents on your codebase, checkpoint and visualize changes, and bring any model or host locally. Void sends messages directly to providers without retaining your data.
-
-This repo contains the full sourcecode for Void's Desktop app. If you're new, welcome!
-
-- 🧭 [Website](https://voideditor.com)
-
-- 🚙 [Roadmap](https://github.com/orgs/voideditor/projects/2)
-
-- 🔨 [Contribute](https://github.com/voideditor/void/blob/main/HOW_TO_CONTRIBUTE.md)
-
-
-
-
-## Reference
-
-Void is a fork of the [vscode](https://github.com/microsoft/vscode) repository. For a guide to our codebase, see [VOID_CODEBASE_GUIDE](https://github.com/voideditor/void/blob/main/VOID_CODEBASE_GUIDE.md).
-
-For a guide on how to develop your own version of Void, see [HOW_TO_CONTRIBUTE](https://github.com/voideditor/void/blob/main/HOW_TO_CONTRIBUTE.md) and [void-builder](https://github.com/voideditor/void-builder).
-
-
-
-## Support
-You can always reach us in our [Discord server](https://discord.gg/RSNjgaugJs) or contact us via email at hello@voideditor.com.
+MIT - see `LICENSE.txt` and `LICENSE-VS-Code.txt`.
+Kursor is based on Void and VS Code; their copyright notices are retained.
