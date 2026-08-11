@@ -29,5 +29,8 @@ SignPath OSS certificate is approved. Build from source with
 
 ## License
 
-MIT - see `LICENSE.txt` and `LICENSE-VS-Code.txt`.
-Kursor is based on Void and VS Code; their copyright notices are retained.
+Apache-2.0 - see `LICENSE.txt`, inherited from Void.
+
+Kursor is based on Void (Apache-2.0) and VS Code (MIT, see
+`LICENSE-VS-Code.txt`). Copyright, license and third-party notices from both
+are retained in the tree, including `ThirdPartyNotices.txt`.
