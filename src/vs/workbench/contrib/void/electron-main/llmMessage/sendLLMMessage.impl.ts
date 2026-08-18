@@ -56,6 +56,14 @@ export type ListParams_Internal<ModelResponse> = ModelListParams<ModelResponse>
 
 const invalidApiKeyMessage = (providerName: ProviderName) => `Invalid ${displayInfoOfProviderName(providerName).title} API key.`
 
+// calls onError and returns false if the model does not support FIM
+const checkSupportsFIM = ({ supportsFIM, modelName, requestedModelName, onError }: { supportsFIM: boolean, modelName: string, requestedModelName: string, onError: OnError }) => {
+	if (supportsFIM) return true
+	const displayedModelName = modelName === requestedModelName ? modelName : `${requestedModelName} (${modelName})`
+	onError({ message: `Model ${displayedModelName} does not support FIM.`, fullError: null })
+	return false
+}
+
 // ------------ OPENAI-COMPATIBLE (HELPERS) ------------
 
 
@@ -180,13 +188,7 @@ const _sendOpenAICompatibleFIM = async ({ messages: { prefix, suffix, stopTokens
 		additionalOpenAIPayload,
 	} = getModelCapabilities(providerName, modelName_, overridesOfModel)
 
-	if (!supportsFIM) {
-		if (modelName === modelName_)
-			onError({ message: `Model ${modelName} does not support FIM.`, fullError: null })
-		else
-			onError({ message: `Model ${modelName_} (${modelName}) does not support FIM.`, fullError: null })
-		return
-	}
+	if (!checkSupportsFIM({ supportsFIM, modelName, requestedModelName: modelName_, onError })) return
 
 	const openai = await newOpenAICompatibleSDK({ providerName, settingsOfProvider, includeInPayload: additionalOpenAIPayload })
 	openai.completions
@@ -584,13 +586,7 @@ const sendAnthropicChat = async ({ messages, providerName, onText, onFinalMessag
 // https://docs.mistral.ai/api/#tag/fim
 const sendMistralFIM = ({ messages, onFinalMessage, onError, settingsOfProvider, overridesOfModel, modelName: modelName_, _setAborter, providerName }: SendFIMParams_Internal) => {
 	const { modelName, supportsFIM } = getModelCapabilities(providerName, modelName_, overridesOfModel)
-	if (!supportsFIM) {
-		if (modelName === modelName_)
-			onError({ message: `Model ${modelName} does not support FIM.`, fullError: null })
-		else
-			onError({ message: `Model ${modelName_} (${modelName}) does not support FIM.`, fullError: null })
-		return
-	}
+	if (!checkSupportsFIM({ supportsFIM, modelName, requestedModelName: modelName_, onError })) return
 
 	const mistral = new MistralCore({ apiKey: settingsOfProvider.mistral.apiKey })
 	fimComplete(mistral,

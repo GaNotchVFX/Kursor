@@ -46,6 +46,20 @@ const isBlacklisted = (fsPath: string | undefined) => {
 	return extensionBlacklist.find(bItem => fsPath?.includes(bItem))
 }
 
+// reads extensions.json at `from`, removes blacklisted entries, and writes the result to `to`
+const writeFilteredExtensionsJson = async (fileService: IFileService, from: URI, to: URI) => {
+	try {
+		const contentsStr = await fileService.readFile(from)
+		const json: any = JSON.parse(contentsStr.value.toString())
+		const j2 = json.filter((entry: { identifier?: { id?: string } }) => !isBlacklisted(entry?.identifier?.id))
+		const jsonStr = JSON.stringify(j2)
+		await fileService.writeFile(to, VSBuffer.fromString(jsonStr))
+	}
+	catch {
+		console.log('Error copying extensions.json, skipping')
+	}
+}
+
 class ExtensionTransferService extends Disposable implements IExtensionTransferService {
 	_serviceBrand: undefined;
 
@@ -103,16 +117,7 @@ class ExtensionTransferService extends Disposable implements IExtensionTransferS
 							}
 							else if (toStat.isFile) {
 								if (extensionFolder.name === 'extensions.json') {
-									try {
-										const contentsStr = await fileService.readFile(from)
-										const json: any = JSON.parse(contentsStr.value.toString())
-										const j2 = json.filter((entry: { identifier?: { id?: string } }) => !isBlacklisted(entry?.identifier?.id))
-										const jsonStr = JSON.stringify(j2)
-										await fileService.writeFile(to, VSBuffer.fromString(jsonStr))
-									}
-									catch {
-										console.log('Error copying extensions.json, skipping')
-									}
+									await writeFilteredExtensionsJson(fileService, from, to)
 								}
 							}
 						}
@@ -154,16 +159,7 @@ class ExtensionTransferService extends Disposable implements IExtensionTransferS
 
 					if (child.name === 'extensions.json') {
 						console.log('Updating extensions.json', child.resource.fsPath)
-						try {
-							const contentsStr = await fileService.readFile(child.resource)
-							const json: any = JSON.parse(contentsStr.value.toString())
-							const j2 = json.filter((entry: { identifier?: { id?: string } }) => !isBlacklisted(entry?.identifier?.id))
-							const jsonStr = JSON.stringify(j2)
-							await fileService.writeFile(child.resource, VSBuffer.fromString(jsonStr))
-						}
-						catch {
-							console.log('Error copying extensions.json, skipping')
-						}
+						await writeFilteredExtensionsJson(fileService, child.resource, child.resource)
 					}
 				}
 			}
@@ -185,141 +181,72 @@ registerSingleton(IExtensionTransferService, ExtensionTransferService, Instantia
 
 
 
-const transferTheseFilesOfOS = (os: 'mac' | 'windows' | 'linux' | null, fromEditor: TransferEditorType = 'VS Code'): TransferFilesInfo => {
-	if (os === null)
-		throw new Error(`One-click switch is not possible in this environment.`)
+const VOID_APP_NAME = 'Void'
+const VOID_DOT_FOLDER = '.void-editor'
+
+// app folder name (where settings.json lives) and dot folder name (where extensions live) of each editor
+const foldersOfEditor: { [editor in TransferEditorType]: { appName: string, dotFolder: string } } = {
+	'VS Code': { appName: 'Code', dotFolder: '.vscode' },
+	'Cursor': { appName: 'Cursor', dotFolder: '.cursor' },
+	'Windsurf': { appName: 'Windsurf', dotFolder: '.windsurf' },
+}
+
+const fileURI = (...pathSegments: string[]) => URI.joinPath(URI.from({ scheme: 'file' }), ...pathSegments)
+
+const requireEnvVar = (varName: string, displayName: string) => {
+	const value = env[varName]
+	if (!value) throw new Error(`variable for ${displayName} location not found`)
+	return value
+}
+
+// where an editor's User/ folder and dot folder live, given the OS
+const folderLocationsOfOS = (os: 'mac' | 'windows' | 'linux'): { userDirOf: (appName: string) => URI, dotFolderDirOf: (dotFolder: string) => URI } => {
 	if (os === 'mac') {
 		const homeDir = env['HOME']
 		if (!homeDir) throw new Error(`$HOME not found`)
-
-		if (fromEditor === 'VS Code') {
-			return [{
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, 'Library', 'Application Support', 'Code', 'User', 'settings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, 'Library', 'Application Support', 'Void', 'User', 'settings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, 'Library', 'Application Support', 'Code', 'User', 'keybindings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, 'Library', 'Application Support', 'Void', 'User', 'keybindings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.vscode', 'extensions'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.void-editor', 'extensions'),
-				isExtensions: true,
-			}]
-		} else if (fromEditor === 'Cursor') {
-			return [{
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, 'Library', 'Application Support', 'Cursor', 'User', 'settings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, 'Library', 'Application Support', 'Void', 'User', 'settings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, 'Library', 'Application Support', 'Cursor', 'User', 'keybindings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, 'Library', 'Application Support', 'Void', 'User', 'keybindings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.cursor', 'extensions'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.void-editor', 'extensions'),
-				isExtensions: true,
-			}]
-		} else if (fromEditor === 'Windsurf') {
-			return [{
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, 'Library', 'Application Support', 'Windsurf', 'User', 'settings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, 'Library', 'Application Support', 'Void', 'User', 'settings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, 'Library', 'Application Support', 'Windsurf', 'User', 'keybindings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, 'Library', 'Application Support', 'Void', 'User', 'keybindings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.windsurf', 'extensions'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.void-editor', 'extensions'),
-				isExtensions: true,
-			}]
+		return {
+			userDirOf: appName => fileURI(homeDir, 'Library', 'Application Support', appName, 'User'),
+			dotFolderDirOf: dotFolder => fileURI(homeDir, dotFolder),
 		}
 	}
-
 	if (os === 'linux') {
-		const homeDir = env['HOME']
-		if (!homeDir) throw new Error(`variable for $HOME location not found`)
-
-		if (fromEditor === 'VS Code') {
-			return [{
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.config', 'Code', 'User', 'settings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.config', 'Void', 'User', 'settings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.config', 'Code', 'User', 'keybindings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.config', 'Void', 'User', 'keybindings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.vscode', 'extensions'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.void-editor', 'extensions'),
-				isExtensions: true,
-			}]
-		} else if (fromEditor === 'Cursor') {
-			return [{
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.config', 'Cursor', 'User', 'settings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.config', 'Void', 'User', 'settings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.config', 'Cursor', 'User', 'keybindings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.config', 'Void', 'User', 'keybindings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.cursor', 'extensions'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.void-editor', 'extensions'),
-				isExtensions: true,
-			}]
-		} else if (fromEditor === 'Windsurf') {
-			return [{
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.config', 'Windsurf', 'User', 'settings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.config', 'Void', 'User', 'settings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.config', 'Windsurf', 'User', 'keybindings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.config', 'Void', 'User', 'keybindings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.windsurf', 'extensions'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), homeDir, '.void-editor', 'extensions'),
-				isExtensions: true,
-			}]
+		const homeDir = requireEnvVar('HOME', '$HOME')
+		return {
+			userDirOf: appName => fileURI(homeDir, '.config', appName, 'User'),
+			dotFolderDirOf: dotFolder => fileURI(homeDir, dotFolder),
 		}
 	}
-
-	if (os === 'windows') {
-		const appdata = env['APPDATA']
-		if (!appdata) throw new Error(`variable for %APPDATA% location not found`)
-		const userprofile = env['USERPROFILE']
-		if (!userprofile) throw new Error(`variable for %USERPROFILE% location not found`)
-
-		if (fromEditor === 'VS Code') {
-			return [{
-				from: URI.joinPath(URI.from({ scheme: 'file' }), appdata, 'Code', 'User', 'settings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), appdata, 'Void', 'User', 'settings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), appdata, 'Code', 'User', 'keybindings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), appdata, 'Void', 'User', 'keybindings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), userprofile, '.vscode', 'extensions'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), userprofile, '.void-editor', 'extensions'),
-				isExtensions: true,
-			}]
-		} else if (fromEditor === 'Cursor') {
-			return [{
-				from: URI.joinPath(URI.from({ scheme: 'file' }), appdata, 'Cursor', 'User', 'settings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), appdata, 'Void', 'User', 'settings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), appdata, 'Cursor', 'User', 'keybindings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), appdata, 'Void', 'User', 'keybindings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), userprofile, '.cursor', 'extensions'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), userprofile, '.void-editor', 'extensions'),
-				isExtensions: true,
-			}]
-		} else if (fromEditor === 'Windsurf') {
-			return [{
-				from: URI.joinPath(URI.from({ scheme: 'file' }), appdata, 'Windsurf', 'User', 'settings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), appdata, 'Void', 'User', 'settings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), appdata, 'Windsurf', 'User', 'keybindings.json'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), appdata, 'Void', 'User', 'keybindings.json'),
-			}, {
-				from: URI.joinPath(URI.from({ scheme: 'file' }), userprofile, '.windsurf', 'extensions'),
-				to: URI.joinPath(URI.from({ scheme: 'file' }), userprofile, '.void-editor', 'extensions'),
-				isExtensions: true,
-			}]
-		}
+	const appdata = requireEnvVar('APPDATA', '%APPDATA%')
+	const userprofile = requireEnvVar('USERPROFILE', '%USERPROFILE%')
+	return {
+		userDirOf: appName => fileURI(appdata, appName, 'User'),
+		dotFolderDirOf: dotFolder => fileURI(userprofile, dotFolder),
 	}
+}
 
-	throw new Error(`os '${os}' not recognized or editor type '${fromEditor}' not supported for this OS`)
+const transferTheseFilesOfOS = (os: 'mac' | 'windows' | 'linux' | null, fromEditor: TransferEditorType = 'VS Code'): TransferFilesInfo => {
+	if (os === null)
+		throw new Error(`One-click switch is not possible in this environment.`)
+
+	const editorFolders = foldersOfEditor[fromEditor]
+	if (!editorFolders)
+		throw new Error(`os '${os}' not recognized or editor type '${fromEditor}' not supported for this OS`)
+
+	const { userDirOf, dotFolderDirOf } = folderLocationsOfOS(os)
+	const fromUserDir = userDirOf(editorFolders.appName)
+	const toUserDir = userDirOf(VOID_APP_NAME)
+
+	return [{
+		from: URI.joinPath(fromUserDir, 'settings.json'),
+		to: URI.joinPath(toUserDir, 'settings.json'),
+	}, {
+		from: URI.joinPath(fromUserDir, 'keybindings.json'),
+		to: URI.joinPath(toUserDir, 'keybindings.json'),
+	}, {
+		from: URI.joinPath(dotFolderDirOf(editorFolders.dotFolder), 'extensions'),
+		to: URI.joinPath(dotFolderDirOf(VOID_DOT_FOLDER), 'extensions'),
+		isExtensions: true,
+	}]
 }
 
 

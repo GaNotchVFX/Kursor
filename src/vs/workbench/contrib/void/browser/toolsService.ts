@@ -8,7 +8,7 @@ import { QueryBuilder } from '../../../services/search/common/queryBuilder.js'
 import { ISearchService } from '../../../services/search/common/search.js'
 import { IEditCodeService } from './editCodeServiceInterface.js'
 import { ITerminalToolService } from './terminalToolService.js'
-import { LintErrorItem, BuiltinToolCallParams, BuiltinToolResultType, BuiltinToolName } from '../common/toolsServiceTypes.js'
+import { LintErrorItem, BuiltinToolCallParams, BuiltinToolResultType, BuiltinToolName, TerminalResolveReason } from '../common/toolsServiceTypes.js'
 import { IVoidModelService } from '../common/voidModelService.js'
 import { EndOfLinePreference } from '../../../../editor/common/model.js'
 import { IVoidCommandBarService } from './voidCommandBarService.js'
@@ -19,6 +19,7 @@ import { RawToolParamsObj } from '../common/sendLLMMessageTypes.js'
 import { MAX_CHILDREN_URIs_PAGE, MAX_FILE_CHARS_PAGE, MAX_TERMINAL_BG_COMMAND_TIME, MAX_TERMINAL_INACTIVE_TIME } from '../common/prompt/prompts.js'
 import { IVoidSettingsService } from '../common/voidSettingsService.js'
 import { generateUuid } from '../../../../base/common/uuid.js'
+import { paginateItems, paginateStr } from '../common/helpers/pagination.js'
 
 
 // tool use for AI
@@ -293,11 +294,38 @@ export class ToolsService implements IToolsService {
 		}
 
 
+		const getModelOrThrow = async (uri: URI) => {
+			await voidModelService.initializeModel(uri)
+			const { model } = await voidModelService.getModelSafe(uri)
+			if (model === null) { throw new Error(`No contents; File does not exist.`) }
+			return model
+		}
+
+		// applies an edit to a file, and returns a promise of the lint errors that appear afterwards
+		const applyEditAndGetLintErrors = async (uri: URI, applyEdit: () => void) => {
+			await voidModelService.initializeModel(uri)
+			if (this.commandBarService.getStreamState(uri) === 'streaming') {
+				throw new Error(`Another LLM is currently making changes to this file. Please stop streaming for now and ask the user to resume later.`)
+			}
+			await editCodeService.callBeforeApplyOrEdit(uri)
+			applyEdit()
+			// at end, get lint errors
+			const lintErrorsPromise = Promise.resolve().then(async () => {
+				await timeout(2000)
+				const { lintErrors } = this._getLintErrors(uri)
+				return { lintErrors }
+			})
+			return { lintErrorsPromise }
+		}
+
+		const urisOfSearchResults = (results: { resource: URI }[], pageNumber: number) => {
+			const { items, hasNextPage } = paginateItems(results, pageNumber, MAX_CHILDREN_URIs_PAGE)
+			return { uris: items.map(({ resource }) => resource), hasNextPage }
+		}
+
 		this.callTool = {
 			read_file: async ({ uri, startLine, endLine, pageNumber }) => {
-				await voidModelService.initializeModel(uri)
-				const { model } = await voidModelService.getModelSafe(uri)
-				if (model === null) { throw new Error(`No contents; File does not exist.`) }
+				const model = await getModelOrThrow(uri)
 
 				let contents: string
 				if (startLine === null && endLine === null) {
@@ -311,10 +339,7 @@ export class ToolsService implements IToolsService {
 
 				const totalNumLines = model.getLineCount()
 
-				const fromIdx = MAX_FILE_CHARS_PAGE * (pageNumber - 1)
-				const toIdx = MAX_FILE_CHARS_PAGE * pageNumber - 1
-				const fileContents = contents.slice(fromIdx, toIdx + 1) // paginate
-				const hasNextPage = (contents.length - 1) - toIdx >= 1
+				const { str: fileContents, hasNextPage } = paginateStr(contents, pageNumber, MAX_FILE_CHARS_PAGE)
 				const totalFileLen = contents.length
 				return { result: { fileContents, totalFileLen, hasNextPage, totalNumLines } }
 			},
@@ -338,14 +363,7 @@ export class ToolsService implements IToolsService {
 				})
 				const data = await searchService.fileSearch(query, CancellationToken.None)
 
-				const fromIdx = MAX_CHILDREN_URIs_PAGE * (pageNumber - 1)
-				const toIdx = MAX_CHILDREN_URIs_PAGE * pageNumber - 1
-				const uris = data.results
-					.slice(fromIdx, toIdx + 1) // paginate
-					.map(({ resource, results }) => resource)
-
-				const hasNextPage = (data.results.length - 1) - toIdx >= 1
-				return { result: { uris, hasNextPage } }
+				return { result: urisOfSearchResults(data.results, pageNumber) }
 			},
 
 			search_for_files: async ({ query: queryStr, isRegex, searchInFolder, pageNumber }) => {
@@ -360,19 +378,10 @@ export class ToolsService implements IToolsService {
 
 				const data = await searchService.textSearch(query, CancellationToken.None)
 
-				const fromIdx = MAX_CHILDREN_URIs_PAGE * (pageNumber - 1)
-				const toIdx = MAX_CHILDREN_URIs_PAGE * pageNumber - 1
-				const uris = data.results
-					.slice(fromIdx, toIdx + 1) // paginate
-					.map(({ resource, results }) => resource)
-
-				const hasNextPage = (data.results.length - 1) - toIdx >= 1
-				return { result: { queryStr, uris, hasNextPage } }
+				return { result: { queryStr, ...urisOfSearchResults(data.results, pageNumber) } }
 			},
 			search_in_file: async ({ uri, query, isRegex }) => {
-				await voidModelService.initializeModel(uri);
-				const { model } = await voidModelService.getModelSafe(uri);
-				if (model === null) { throw new Error(`No contents; File does not exist.`); }
+				const model = await getModelOrThrow(uri);
 				const contents = model.getValue(EndOfLinePreference.LF);
 				const contentOfLine = contents.split('\n');
 				const totalLines = contentOfLine.length;
@@ -411,36 +420,12 @@ export class ToolsService implements IToolsService {
 			},
 
 			rewrite_file: async ({ uri, newContent }) => {
-				await voidModelService.initializeModel(uri)
-				if (this.commandBarService.getStreamState(uri) === 'streaming') {
-					throw new Error(`Another LLM is currently making changes to this file. Please stop streaming for now and ask the user to resume later.`)
-				}
-				await editCodeService.callBeforeApplyOrEdit(uri)
-				editCodeService.instantlyRewriteFile({ uri, newContent })
-				// at end, get lint errors
-				const lintErrorsPromise = Promise.resolve().then(async () => {
-					await timeout(2000)
-					const { lintErrors } = this._getLintErrors(uri)
-					return { lintErrors }
-				})
+				const { lintErrorsPromise } = await applyEditAndGetLintErrors(uri, () => editCodeService.instantlyRewriteFile({ uri, newContent }))
 				return { result: lintErrorsPromise }
 			},
 
 			edit_file: async ({ uri, searchReplaceBlocks }) => {
-				await voidModelService.initializeModel(uri)
-				if (this.commandBarService.getStreamState(uri) === 'streaming') {
-					throw new Error(`Another LLM is currently making changes to this file. Please stop streaming for now and ask the user to resume later.`)
-				}
-				await editCodeService.callBeforeApplyOrEdit(uri)
-				editCodeService.instantlyApplySearchReplaceBlocks({ uri, searchReplaceBlocks })
-
-				// at end, get lint errors
-				const lintErrorsPromise = Promise.resolve().then(async () => {
-					await timeout(2000)
-					const { lintErrors } = this._getLintErrors(uri)
-					return { lintErrors }
-				})
-
+				const { lintErrorsPromise } = await applyEditAndGetLintErrors(uri, () => editCodeService.instantlyApplySearchReplaceBlocks({ uri, searchReplaceBlocks }))
 				return { result: lintErrorsPromise }
 			},
 			// ---
@@ -473,6 +458,32 @@ export class ToolsService implements IToolsService {
 				.substring(0, MAX_FILE_CHARS_PAGE)
 		}
 
+		const stringOfEditResult = (uri: URI, result: { lintErrors: LintErrorItem[] | null }) => {
+			const lintErrsString = (
+				this.voidSettingsService.state.globalSettings.includeToolLintErrors ?
+					(result.lintErrors ? ` Lint errors found after change:\n${stringifyLintErrors(result.lintErrors)}.\nIf this is related to a change made while calling this tool, you might want to fix the error.`
+						: ` No lint errors found.`)
+					: '')
+
+			return `Change successfully made to ${uri.fsPath}.${lintErrsString}`
+		}
+
+		const stringOfUriResults = (result: { uris: URI[], hasNextPage: boolean }) => {
+			return result.uris.map(uri => uri.fsPath).join('\n') + nextPageStr(result.hasNextPage)
+		}
+
+		const stringOfTerminalResult = (result: { resolveReason: TerminalResolveReason, result: string }, timeoutMsg: string) => {
+			const { resolveReason, result: result_ } = result
+			// success
+			if (resolveReason.type === 'done') {
+				return `${result_}\n(exit code ${resolveReason.exitCode})`
+			}
+			if (resolveReason.type === 'timeout') {
+				return `${result_}\n${timeoutMsg}`
+			}
+			throw new Error(`Unexpected internal error: Terminal command did not resolve with a valid reason.`)
+		}
+
 		// given to the LLM after the call for successful tool calls
 		this.stringOfResult = {
 			read_file: (params, result) => {
@@ -486,10 +497,10 @@ export class ToolsService implements IToolsService {
 				return result.str
 			},
 			search_pathnames_only: (params, result) => {
-				return result.uris.map(uri => uri.fsPath).join('\n') + nextPageStr(result.hasNextPage)
+				return stringOfUriResults(result)
 			},
 			search_for_files: (params, result) => {
-				return result.uris.map(uri => uri.fsPath).join('\n') + nextPageStr(result.hasNextPage)
+				return stringOfUriResults(result)
 			},
 			search_in_file: (params, result) => {
 				const { model } = voidModelService.getModel(params.uri)
@@ -513,48 +524,17 @@ export class ToolsService implements IToolsService {
 				return `URI ${params.uri.fsPath} successfully deleted.`
 			},
 			edit_file: (params, result) => {
-				const lintErrsString = (
-					this.voidSettingsService.state.globalSettings.includeToolLintErrors ?
-						(result.lintErrors ? ` Lint errors found after change:\n${stringifyLintErrors(result.lintErrors)}.\nIf this is related to a change made while calling this tool, you might want to fix the error.`
-							: ` No lint errors found.`)
-						: '')
-
-				return `Change successfully made to ${params.uri.fsPath}.${lintErrsString}`
+				return stringOfEditResult(params.uri, result)
 			},
 			rewrite_file: (params, result) => {
-				const lintErrsString = (
-					this.voidSettingsService.state.globalSettings.includeToolLintErrors ?
-						(result.lintErrors ? ` Lint errors found after change:\n${stringifyLintErrors(result.lintErrors)}.\nIf this is related to a change made while calling this tool, you might want to fix the error.`
-							: ` No lint errors found.`)
-						: '')
-
-				return `Change successfully made to ${params.uri.fsPath}.${lintErrsString}`
+				return stringOfEditResult(params.uri, result)
 			},
 			run_command: (params, result) => {
-				const { resolveReason, result: result_, } = result
-				// success
-				if (resolveReason.type === 'done') {
-					return `${result_}\n(exit code ${resolveReason.exitCode})`
-				}
-				// normal command
-				if (resolveReason.type === 'timeout') {
-					return `${result_}\nTerminal command ran, but was automatically killed by Kursor after ${MAX_TERMINAL_INACTIVE_TIME}s of inactivity and did not finish successfully. To try with more time, open a persistent terminal and run the command there.`
-				}
-				throw new Error(`Unexpected internal error: Terminal command did not resolve with a valid reason.`)
+				return stringOfTerminalResult(result, `Terminal command ran, but was automatically killed by Kursor after ${MAX_TERMINAL_INACTIVE_TIME}s of inactivity and did not finish successfully. To try with more time, open a persistent terminal and run the command there.`)
 			},
 
 			run_persistent_command: (params, result) => {
-				const { resolveReason, result: result_, } = result
-				const { persistentTerminalId } = params
-				// success
-				if (resolveReason.type === 'done') {
-					return `${result_}\n(exit code ${resolveReason.exitCode})`
-				}
-				// bg command
-				if (resolveReason.type === 'timeout') {
-					return `${result_}\nTerminal command is running in terminal ${persistentTerminalId}. The given outputs are the results after ${MAX_TERMINAL_BG_COMMAND_TIME} seconds.`
-				}
-				throw new Error(`Unexpected internal error: Terminal command did not resolve with a valid reason.`)
+				return stringOfTerminalResult(result, `Terminal command is running in terminal ${params.persistentTerminalId}. The given outputs are the results after ${MAX_TERMINAL_BG_COMMAND_TIME} seconds.`)
 			},
 
 			open_persistent_terminal: (_params, result) => {

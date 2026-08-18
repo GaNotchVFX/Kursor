@@ -20,7 +20,7 @@ import { IModelService } from '../../../../editor/common/services/model.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { Action2, registerAction2 } from '../../../../platform/actions/common/actions.js';
 import { VOID_ACCEPT_DIFF_ACTION_ID, VOID_REJECT_DIFF_ACTION_ID, VOID_GOTO_NEXT_DIFF_ACTION_ID, VOID_GOTO_PREV_DIFF_ACTION_ID, VOID_GOTO_NEXT_URI_ACTION_ID, VOID_GOTO_PREV_URI_ACTION_ID, VOID_ACCEPT_FILE_ACTION_ID, VOID_REJECT_FILE_ACTION_ID, VOID_ACCEPT_ALL_DIFFS_ACTION_ID, VOID_REJECT_ALL_DIFFS_ACTION_ID } from './actionIDs.js';
-import { localize2 } from '../../../../nls.js';
+import { ILocalizedString, localize2 } from '../../../../nls.js';
 import { KeybindingWeight } from '../../../../platform/keybinding/common/keybindingsRegistry.js';
 import { ServicesAccessor } from '../../../../editor/browser/editorExtensions.js';
 import { IMetricsService } from '../common/metricsService.js';
@@ -567,305 +567,171 @@ class AcceptRejectAllFloatingWidget extends Widget implements IOverlayWidget {
 }
 
 
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: VOID_ACCEPT_DIFF_ACTION_ID,
-			f1: true,
-			title: localize2('voidAcceptDiffAction', 'Kursor: Accept Diff'),
-			keybinding: {
-				primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyMod.Shift | KeyCode.Enter,
-				mac: { primary: KeyMod.WinCtrl | KeyMod.Alt | KeyCode.Enter },
-				weight: KeybindingWeight.VoidExtension,
-			}
-		});
-	}
+const registerVoidCommandBarAction = (
+	desc: { id: string, title: ILocalizedString, primary: number, mac?: number },
+	run: (accessor: ServicesAccessor) => Promise<void>
+) => {
+	registerAction2(class extends Action2 {
+		constructor() {
+			super({
+				id: desc.id,
+				f1: true,
+				title: desc.title,
+				keybinding: {
+					primary: desc.primary,
+					...desc.mac === undefined ? {} : { mac: { primary: desc.mac } },
+					weight: KeybindingWeight.VoidExtension,
+				}
+			});
+		}
+		async run(accessor: ServicesAccessor): Promise<void> {
+			await run(accessor)
+		}
+	});
+}
 
-	async run(accessor: ServicesAccessor): Promise<void> {
-		const editCodeService = accessor.get(IEditCodeService);
-		const commandBarService = accessor.get(IVoidCommandBarService);
-		const metricsService = accessor.get(IMetricsService);
+// accepts/rejects the diff the command bar is currently on, then moves to the next diff
+const acceptOrRejectCurrentDiff = (behavior: 'accept' | 'reject') => async (accessor: ServicesAccessor) => {
+	const editCodeService = accessor.get(IEditCodeService);
+	const commandBarService = accessor.get(IVoidCommandBarService);
+	const metricsService = accessor.get(IMetricsService);
 
+	const activeURI = commandBarService.activeURI;
+	if (!activeURI) return;
 
-		const activeURI = commandBarService.activeURI;
-		if (!activeURI) return;
+	const commandBarState = commandBarService.stateOfURI[activeURI.fsPath];
+	if (!commandBarState) return;
+	const diffIdx = commandBarState.diffIdx ?? 0;
 
-		const commandBarState = commandBarService.stateOfURI[activeURI.fsPath];
-		if (!commandBarState) return;
-		const diffIdx = commandBarState.diffIdx ?? 0;
+	const diffid = commandBarState.sortedDiffIds[diffIdx];
+	if (!diffid) return;
 
-		const diffid = commandBarState.sortedDiffIds[diffIdx];
-		if (!diffid) return;
-
+	if (behavior === 'accept') {
 		metricsService.capture('Accept Diff', { diffid, keyboard: true });
 		editCodeService.acceptDiff({ diffid: parseInt(diffid) });
-
-		// After accepting the diff, navigate to the next diff
-		const nextDiffIdx = commandBarService.getNextDiffIdx(1);
-		if (nextDiffIdx !== null) {
-			commandBarService.goToDiffIdx(nextDiffIdx);
-		}
 	}
-});
-
-
-
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: VOID_REJECT_DIFF_ACTION_ID,
-			f1: true,
-			title: localize2('voidRejectDiffAction', 'Kursor: Reject Diff'),
-			keybinding: {
-				primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyMod.Shift | KeyCode.Backspace,
-				mac: { primary: KeyMod.WinCtrl | KeyMod.Alt | KeyCode.Backspace },
-				weight: KeybindingWeight.VoidExtension,
-			}
-		});
-	}
-
-	async run(accessor: ServicesAccessor): Promise<void> {
-		const editCodeService = accessor.get(IEditCodeService);
-		const commandBarService = accessor.get(IVoidCommandBarService);
-		const metricsService = accessor.get(IMetricsService);
-
-		const activeURI = commandBarService.activeURI;
-		if (!activeURI) return;
-
-		const commandBarState = commandBarService.stateOfURI[activeURI.fsPath];
-		if (!commandBarState) return;
-		const diffIdx = commandBarState.diffIdx ?? 0;
-
-		const diffid = commandBarState.sortedDiffIds[diffIdx];
-		if (!diffid) return;
-
+	else {
 		metricsService.capture('Reject Diff', { diffid, keyboard: true });
 		editCodeService.rejectDiff({ diffid: parseInt(diffid) });
-
-		// After rejecting the diff, navigate to the next diff
-		const nextDiffIdx = commandBarService.getNextDiffIdx(1);
-		if (nextDiffIdx !== null) {
-			commandBarService.goToDiffIdx(nextDiffIdx);
-		}
-	}
-});
-
-// Go to next diff action
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: VOID_GOTO_NEXT_DIFF_ACTION_ID,
-			f1: true,
-			title: localize2('voidGoToNextDiffAction', 'Kursor: Go to Next Diff'),
-			keybinding: {
-				primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyMod.Shift | KeyCode.DownArrow,
-				mac: { primary: KeyMod.WinCtrl | KeyMod.Alt | KeyCode.DownArrow },
-				weight: KeybindingWeight.VoidExtension,
-			}
-		});
 	}
 
-	async run(accessor: ServicesAccessor): Promise<void> {
-		const commandBarService = accessor.get(IVoidCommandBarService);
-		const metricsService = accessor.get(IMetricsService);
-
-		const nextDiffIdx = commandBarService.getNextDiffIdx(1);
-		if (nextDiffIdx === null) return;
-
-		metricsService.capture('Navigate Diff', { direction: 'next', keyboard: true });
+	const nextDiffIdx = commandBarService.getNextDiffIdx(1);
+	if (nextDiffIdx !== null) {
 		commandBarService.goToDiffIdx(nextDiffIdx);
 	}
-});
+}
 
-// Go to previous diff action
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: VOID_GOTO_PREV_DIFF_ACTION_ID,
-			f1: true,
-			title: localize2('voidGoToPrevDiffAction', 'Kursor: Go to Previous Diff'),
-			keybinding: {
-				primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyMod.Shift | KeyCode.UpArrow,
-				mac: { primary: KeyMod.WinCtrl | KeyMod.Alt | KeyCode.UpArrow },
-				weight: KeybindingWeight.VoidExtension,
-			}
-		});
-	}
+const goToDiff = (step: 1 | -1) => async (accessor: ServicesAccessor) => {
+	const commandBarService = accessor.get(IVoidCommandBarService);
+	const metricsService = accessor.get(IMetricsService);
 
-	async run(accessor: ServicesAccessor): Promise<void> {
-		const commandBarService = accessor.get(IVoidCommandBarService);
-		const metricsService = accessor.get(IMetricsService);
+	const diffIdx = commandBarService.getNextDiffIdx(step);
+	if (diffIdx === null) return;
 
-		const prevDiffIdx = commandBarService.getNextDiffIdx(-1);
-		if (prevDiffIdx === null) return;
+	metricsService.capture('Navigate Diff', { direction: step === 1 ? 'next' : 'previous', keyboard: true });
+	commandBarService.goToDiffIdx(diffIdx);
+}
 
-		metricsService.capture('Navigate Diff', { direction: 'previous', keyboard: true });
-		commandBarService.goToDiffIdx(prevDiffIdx);
-	}
-});
+const goToURI = (step: 1 | -1) => async (accessor: ServicesAccessor) => {
+	const commandBarService = accessor.get(IVoidCommandBarService);
+	const metricsService = accessor.get(IMetricsService);
 
-// Go to next URI action
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: VOID_GOTO_NEXT_URI_ACTION_ID,
-			f1: true,
-			title: localize2('voidGoToNextUriAction', 'Kursor: Go to Next File with Diffs'),
-			keybinding: {
-				primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyMod.Shift | KeyCode.RightArrow,
-				mac: { primary: KeyMod.WinCtrl | KeyMod.Alt | KeyCode.RightArrow },
-				weight: KeybindingWeight.VoidExtension,
-			}
-		});
-	}
+	const uriIdx = commandBarService.getNextUriIdx(step);
+	if (uriIdx === null) return;
 
-	async run(accessor: ServicesAccessor): Promise<void> {
-		const commandBarService = accessor.get(IVoidCommandBarService);
-		const metricsService = accessor.get(IMetricsService);
+	metricsService.capture('Navigate URI', { direction: step === 1 ? 'next' : 'previous', keyboard: true });
+	await commandBarService.goToURIIdx(uriIdx);
+}
 
-		const nextUriIdx = commandBarService.getNextUriIdx(1);
-		if (nextUriIdx === null) return;
+const acceptOrRejectCurrentFile = (behavior: 'accept' | 'reject') => async (accessor: ServicesAccessor) => {
+	const commandBarService = accessor.get(IVoidCommandBarService);
+	const editCodeService = accessor.get(IEditCodeService);
+	const metricsService = accessor.get(IMetricsService);
 
-		metricsService.capture('Navigate URI', { direction: 'next', keyboard: true });
-		await commandBarService.goToURIIdx(nextUriIdx);
-	}
-});
+	const activeURI = commandBarService.activeURI;
+	if (!activeURI) return;
 
-// Go to previous URI action
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: VOID_GOTO_PREV_URI_ACTION_ID,
-			f1: true,
-			title: localize2('voidGoToPrevUriAction', 'Kursor: Go to Previous File with Diffs'),
-			keybinding: {
-				primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyMod.Shift | KeyCode.LeftArrow,
-				mac: { primary: KeyMod.WinCtrl | KeyMod.Alt | KeyCode.LeftArrow },
-				weight: KeybindingWeight.VoidExtension,
-			}
-		});
-	}
+	metricsService.capture(behavior === 'accept' ? 'Accept File' : 'Reject File', { keyboard: true });
+	editCodeService.acceptOrRejectAllDiffAreas({
+		uri: activeURI,
+		behavior,
+		removeCtrlKs: true
+	});
+}
 
-	async run(accessor: ServicesAccessor): Promise<void> {
-		const commandBarService = accessor.get(IVoidCommandBarService);
-		const metricsService = accessor.get(IMetricsService);
+const acceptOrRejectAllFiles = (behavior: 'accept' | 'reject') => async (accessor: ServicesAccessor) => {
+	const commandBarService = accessor.get(IVoidCommandBarService);
+	const metricsService = accessor.get(IMetricsService);
 
-		const prevUriIdx = commandBarService.getNextUriIdx(-1);
-		if (prevUriIdx === null) return;
+	if (commandBarService.anyFileIsStreaming()) return;
 
-		metricsService.capture('Navigate URI', { direction: 'previous', keyboard: true });
-		await commandBarService.goToURIIdx(prevUriIdx);
-	}
-});
+	metricsService.capture(behavior === 'accept' ? 'Accept All Files' : 'Reject All Files', { keyboard: true });
+	commandBarService.acceptOrRejectAllFiles({ behavior });
+}
 
-// Accept current file action
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: VOID_ACCEPT_FILE_ACTION_ID,
-			f1: true,
-			title: localize2('voidAcceptFileAction', 'Kursor: Accept All Diffs in Current File'),
-			keybinding: {
-				primary: KeyMod.Alt | KeyMod.Shift | KeyCode.Enter,
-				weight: KeybindingWeight.VoidExtension,
-			}
-		});
-	}
 
-	async run(accessor: ServicesAccessor): Promise<void> {
-		const commandBarService = accessor.get(IVoidCommandBarService);
-		const editCodeService = accessor.get(IEditCodeService);
-		const metricsService = accessor.get(IMetricsService);
+registerVoidCommandBarAction({
+	id: VOID_ACCEPT_DIFF_ACTION_ID,
+	title: localize2('voidAcceptDiffAction', 'Kursor: Accept Diff'),
+	primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyMod.Shift | KeyCode.Enter,
+	mac: KeyMod.WinCtrl | KeyMod.Alt | KeyCode.Enter,
+}, acceptOrRejectCurrentDiff('accept'));
 
-		const activeURI = commandBarService.activeURI;
-		if (!activeURI) return;
+registerVoidCommandBarAction({
+	id: VOID_REJECT_DIFF_ACTION_ID,
+	title: localize2('voidRejectDiffAction', 'Kursor: Reject Diff'),
+	primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyMod.Shift | KeyCode.Backspace,
+	mac: KeyMod.WinCtrl | KeyMod.Alt | KeyCode.Backspace,
+}, acceptOrRejectCurrentDiff('reject'));
 
-		metricsService.capture('Accept File', { keyboard: true });
-		editCodeService.acceptOrRejectAllDiffAreas({
-			uri: activeURI,
-			behavior: 'accept',
-			removeCtrlKs: true
-		});
-	}
-});
+registerVoidCommandBarAction({
+	id: VOID_GOTO_NEXT_DIFF_ACTION_ID,
+	title: localize2('voidGoToNextDiffAction', 'Kursor: Go to Next Diff'),
+	primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyMod.Shift | KeyCode.DownArrow,
+	mac: KeyMod.WinCtrl | KeyMod.Alt | KeyCode.DownArrow,
+}, goToDiff(1));
 
-// Reject current file action
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: VOID_REJECT_FILE_ACTION_ID,
-			f1: true,
-			title: localize2('voidRejectFileAction', 'Kursor: Reject All Diffs in Current File'),
-			keybinding: {
-				primary: KeyMod.Alt | KeyMod.Shift | KeyCode.Backspace,
-				weight: KeybindingWeight.VoidExtension,
-			}
-		});
-	}
+registerVoidCommandBarAction({
+	id: VOID_GOTO_PREV_DIFF_ACTION_ID,
+	title: localize2('voidGoToPrevDiffAction', 'Kursor: Go to Previous Diff'),
+	primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyMod.Shift | KeyCode.UpArrow,
+	mac: KeyMod.WinCtrl | KeyMod.Alt | KeyCode.UpArrow,
+}, goToDiff(-1));
 
-	async run(accessor: ServicesAccessor): Promise<void> {
-		const commandBarService = accessor.get(IVoidCommandBarService);
-		const editCodeService = accessor.get(IEditCodeService);
-		const metricsService = accessor.get(IMetricsService);
+registerVoidCommandBarAction({
+	id: VOID_GOTO_NEXT_URI_ACTION_ID,
+	title: localize2('voidGoToNextUriAction', 'Kursor: Go to Next File with Diffs'),
+	primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyMod.Shift | KeyCode.RightArrow,
+	mac: KeyMod.WinCtrl | KeyMod.Alt | KeyCode.RightArrow,
+}, goToURI(1));
 
-		const activeURI = commandBarService.activeURI;
-		if (!activeURI) return;
+registerVoidCommandBarAction({
+	id: VOID_GOTO_PREV_URI_ACTION_ID,
+	title: localize2('voidGoToPrevUriAction', 'Kursor: Go to Previous File with Diffs'),
+	primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyMod.Shift | KeyCode.LeftArrow,
+	mac: KeyMod.WinCtrl | KeyMod.Alt | KeyCode.LeftArrow,
+}, goToURI(-1));
 
-		metricsService.capture('Reject File', { keyboard: true });
-		editCodeService.acceptOrRejectAllDiffAreas({
-			uri: activeURI,
-			behavior: 'reject',
-			removeCtrlKs: true
-		});
-	}
-});
+registerVoidCommandBarAction({
+	id: VOID_ACCEPT_FILE_ACTION_ID,
+	title: localize2('voidAcceptFileAction', 'Kursor: Accept All Diffs in Current File'),
+	primary: KeyMod.Alt | KeyMod.Shift | KeyCode.Enter,
+}, acceptOrRejectCurrentFile('accept'));
 
-// Accept all diffs in all files action
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: VOID_ACCEPT_ALL_DIFFS_ACTION_ID,
-			f1: true,
-			title: localize2('voidAcceptAllDiffsAction', 'Kursor: Accept All Diffs in All Files'),
-			keybinding: {
-				primary: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter,
-				weight: KeybindingWeight.VoidExtension,
-			}
-		});
-	}
+registerVoidCommandBarAction({
+	id: VOID_REJECT_FILE_ACTION_ID,
+	title: localize2('voidRejectFileAction', 'Kursor: Reject All Diffs in Current File'),
+	primary: KeyMod.Alt | KeyMod.Shift | KeyCode.Backspace,
+}, acceptOrRejectCurrentFile('reject'));
 
-	async run(accessor: ServicesAccessor): Promise<void> {
-		const commandBarService = accessor.get(IVoidCommandBarService);
-		const metricsService = accessor.get(IMetricsService);
+registerVoidCommandBarAction({
+	id: VOID_ACCEPT_ALL_DIFFS_ACTION_ID,
+	title: localize2('voidAcceptAllDiffsAction', 'Kursor: Accept All Diffs in All Files'),
+	primary: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter,
+}, acceptOrRejectAllFiles('accept'));
 
-		if (commandBarService.anyFileIsStreaming()) return;
-
-		metricsService.capture('Accept All Files', { keyboard: true });
-		commandBarService.acceptOrRejectAllFiles({ behavior: 'accept' });
-	}
-});
-
-// Reject all diffs in all files action
-registerAction2(class extends Action2 {
-	constructor() {
-		super({
-			id: VOID_REJECT_ALL_DIFFS_ACTION_ID,
-			f1: true,
-			title: localize2('voidRejectAllDiffsAction', 'Kursor: Reject All Diffs in All Files'),
-			keybinding: {
-				primary: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Backspace,
-				weight: KeybindingWeight.VoidExtension,
-			}
-		});
-	}
-
-	async run(accessor: ServicesAccessor): Promise<void> {
-		const commandBarService = accessor.get(IVoidCommandBarService);
-		const metricsService = accessor.get(IMetricsService);
-
-		if (commandBarService.anyFileIsStreaming()) return;
-
-		metricsService.capture('Reject All Files', { keyboard: true });
-		commandBarService.acceptOrRejectAllFiles({ behavior: 'reject' });
-	}
-});
+registerVoidCommandBarAction({
+	id: VOID_REJECT_ALL_DIFFS_ACTION_ID,
+	title: localize2('voidRejectAllDiffsAction', 'Kursor: Reject All Diffs in All Files'),
+	primary: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Backspace,
+}, acceptOrRejectAllFiles('reject'));
