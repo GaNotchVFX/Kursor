@@ -135,6 +135,28 @@ class ContextGatheringService extends Disposable implements IContextGatheringSer
 		}
 	}
 
+	// adds a snippet for each symbol's definition, and recurses into the definitions' surroundings
+	private async _expandSymbolDefinitions(
+		model: ITextModel,
+		symbols: DocumentSymbol[],
+		numLines: number,
+		depth: number,
+		snippets: Set<string>,
+		visited: IVisitedInterval[]
+	): Promise<void> {
+		for (const sym of symbols) {
+			const defs = await this._getDefinitionSymbols(model, sym);
+			for (const def of defs) {
+				const defModel = this._modelService.getModel(def.uri);
+				if (defModel) {
+					const defPos = new Position(def.range.startLineNumber, def.range.startColumn);
+					this._addSnippetIfNotOverlapping(defModel, def.range, snippets, visited);
+					await this._gatherNearbySnippets(defModel, defPos, numLines, depth - 1, snippets, visited);
+				}
+			}
+		}
+	}
+
 	private async _gatherNearbySnippets(
 		model: ITextModel,
 		pos: Position,
@@ -152,17 +174,7 @@ class ContextGatheringService extends Disposable implements IContextGatheringSer
 		this._addSnippetIfNotOverlapping(model, range, snippets, visited);
 
 		const symbols = await this._getSymbolsNearPosition(model, pos, numLines);
-		for (const sym of symbols) {
-			const defs = await this._getDefinitionSymbols(model, sym);
-			for (const def of defs) {
-				const defModel = this._modelService.getModel(def.uri);
-				if (defModel) {
-					const defPos = new Position(def.range.startLineNumber, def.range.startColumn);
-					this._addSnippetIfNotOverlapping(defModel, def.range, snippets, visited);
-					await this._gatherNearbySnippets(defModel, defPos, numLines, depth - 1, snippets, visited);
-				}
-			}
-		}
+		await this._expandSymbolDefinitions(model, symbols, numLines, depth, snippets, visited);
 	}
 
 	private async _gatherParentSnippets(
@@ -182,17 +194,7 @@ class ContextGatheringService extends Disposable implements IContextGatheringSer
 		this._addSnippetIfNotOverlapping(model, containerRange, snippets, visited);
 
 		const symbols = await this._getSymbolsNearRange(model, containerRange, numLines);
-		for (const sym of symbols) {
-			const defs = await this._getDefinitionSymbols(model, sym);
-			for (const def of defs) {
-				const defModel = this._modelService.getModel(def.uri);
-				if (defModel) {
-					const defPos = new Position(def.range.startLineNumber, def.range.startColumn);
-					this._addSnippetIfNotOverlapping(defModel, def.range, snippets, visited);
-					await this._gatherNearbySnippets(defModel, defPos, numLines, depth - 1, snippets, visited);
-				}
-			}
-		}
+		await this._expandSymbolDefinitions(model, symbols, numLines, depth, snippets, visited);
 
 		const containerPos = new Position(containerRange.startLineNumber, containerRange.startColumn);
 		await this._gatherParentSnippets(model, containerPos, numLines, depth - 1, snippets, visited);

@@ -35,7 +35,11 @@ export const VoidCommandBarMain = ({ uri, editor }: VoidCommandBarProps) => {
 
 
 
-export const AcceptAllButtonWrapper = ({ text, onClick, className, ...props }: { text: string, onClick: () => void, className?: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+type AllButtonWrapperProps = { text: string, onClick: () => void, className?: string } & React.ButtonHTMLAttributes<HTMLButtonElement>
+
+const allButtonWrapperOfStyle = (
+	{ backgroundColor, color, fallbackIcon }: { backgroundColor: string, color: string, fallbackIcon: React.ReactNode }
+) => ({ text, onClick, className, ...props }: AllButtonWrapperProps) => (
 	<button
 		className={`
 			px-2 py-0.5
@@ -45,41 +49,26 @@ export const AcceptAllButtonWrapper = ({ text, onClick, className, ...props }: {
 			cursor-pointer
 			${className}
 		`}
-		style={{
-			backgroundColor: 'var(--vscode-button-background)',
-			color: 'var(--vscode-button-foreground)',
-			border: 'none',
-		}}
+		style={{ backgroundColor, color, border: 'none' }}
 		type='button'
 		onClick={onClick}
 		{...props}
 	>
-		{text ? <span>{text}</span> : <Check size={16} />}
+		{text ? <span>{text}</span> : fallbackIcon}
 	</button>
 )
 
-export const RejectAllButtonWrapper = ({ text, onClick, className, ...props }: { text: string, onClick: () => void, className?: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-	<button
-		className={`
-			px-2 py-0.5
-			flex items-center gap-1
-			text-white text-[11px] text-nowrap
-			h-full rounded-none
-			cursor-pointer
-			${className}
-		`}
-		style={{
-			backgroundColor: 'var(--vscode-button-secondaryBackground)',
-			color: 'var(--vscode-button-secondaryForeground)',
-			border: 'none',
-		}}
-		type='button'
-		onClick={onClick}
-		{...props}
-	>
-		{text ? <span>{text}</span> : <X size={16} />}
-	</button>
-)
+export const AcceptAllButtonWrapper = allButtonWrapperOfStyle({
+	backgroundColor: 'var(--vscode-button-background)',
+	color: 'var(--vscode-button-foreground)',
+	fallbackIcon: <Check size={16} />,
+})
+
+export const RejectAllButtonWrapper = allButtonWrapperOfStyle({
+	backgroundColor: 'var(--vscode-button-secondaryBackground)',
+	color: 'var(--vscode-button-secondaryForeground)',
+	fallbackIcon: <X size={16} />,
+})
 
 
 
