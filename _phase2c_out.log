@@ -1,0 +1,18 @@
+The Kursor row is on the empty-editor watermark, on `feat/onboarding-panel`. Onboarding was not touched.
+
+`src/vs/workbench/browser/parts/editor/editorGroupWatermark.ts` now mounts the row **under Open Folder / Open SSH**:
+
+- **ASK** is the primary control (blue, 160px). **BOOST, ECO, SHOW, CHECKPOINT, RESTORE** sit in a wrap row under it.
+- Same services as the onboarding row: `ILLMMessageService`, `IVoidSCMService`, `IVoidSettingsService`, plus `INotificationService` for the existing toasts/confirm.
+- Same Ollama probe (`ollamaList`, 5s timeout). If it fails, that row is replaced by one **Set up local AI** button (reopens onboarding).
+- Click listeners and the probe timeout go on `transientDisposables` and `currentDisposables`.
+
+This session can run `ls` but not `git` or `npm`, so **compile and the commit did not run**. Do not commit `_phase2c_run.cmd` or `ls_phase2c.cmd` (empty leftovers; delete them). Then:
+
+```powershell
+npm run compile
+git add src/vs/workbench/browser/parts/editor/editorGroupWatermark.ts
+git commit -m "watermark: Kursor 6-button row on empty-editor screen"
+```
+
+If you enable shell for git/npm in this chat, I can run those and finish the one commit.

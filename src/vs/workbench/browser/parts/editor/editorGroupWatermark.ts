@@ -36,7 +36,7 @@ import { IVoidSCMService, VoidGitCheckpoint } from '../../../contrib/void/common
 
 const VOID_OPEN_SIDEBAR_ACTION_ID = 'void.sidebar.open';
 const BOOST_MODEL = 'qwen-coder-32k';
-const ECO_MODEL = 'qwen2.5-coder:14b';
+const ECO_MODEL = 'qwen2.5-coder:14b-instruct-q4_K_M';
 const CHAT_FEATURES: FeatureName[] = ['Chat', 'Ctrl+K', 'Apply', 'SCM'];
 
 // interface WatermarkEntry {
@@ -226,6 +226,95 @@ export class EditorGroupWatermark extends Disposable {
 		return button.root as HTMLButtonElement;
 	}
 
+	private mountClippy(parent: HTMLElement): void {
+		const KEY = 'kursorClippyDismissed';
+		let dismissed = false;
+		try {
+			const gs = (this.voidSettingsService.state as any)?.globalSettings;
+			dismissed = !!(gs && gs[KEY] === true);
+		} catch {
+			dismissed = false;
+		}
+		if (dismissed) {
+			return;
+		}
+		const tips: Array<[string, string]> = [
+			['ASK', 'the whole point — opens chat, your local model writes code. No cloud, no bill.'],
+			['BOOST', 'loads the heavy 32k model for 30 min. Great for big refactors.'],
+			['ECO', 'the fast 14b model; frees your GPU the moment you stop.'],
+			['SHOW', 'unloads every model — hit this on VJ nights so the GPU is free.'],
+			['CHECKPOINT', 'a one-click timestamped save of your work (open a folder first).'],
+			['RESTORE', 'roll back to any checkpoint, with a confirm prompt first.'],
+		];
+		let i = 0;
+
+		const bubble = $('div');
+		bubble.style.display = 'flex';
+		bubble.style.alignItems = 'flex-start';
+		bubble.style.gap = '10px';
+		bubble.style.maxWidth = '380px';
+		bubble.style.margin = '0 0 12px 0';
+		bubble.style.padding = '10px 12px';
+		bubble.style.borderRadius = '12px';
+		bubble.style.border = '1px solid rgba(127,127,127,0.35)';
+		bubble.style.background = 'rgba(127,127,127,0.10)';
+		bubble.style.textAlign = 'left';
+
+		const clip = $('span');
+		clip.textContent = '📎';
+		clip.style.fontSize = '22px';
+		clip.style.lineHeight = '1';
+		clip.style.flexShrink = '0';
+
+		const body = $('div');
+		const text = $('div');
+		text.style.fontSize = '13px';
+		text.style.lineHeight = '1.5';
+		text.style.opacity = '0.95';
+		const controls = $('div');
+		controls.style.marginTop = '8px';
+		controls.style.display = 'flex';
+		controls.style.gap = '8px';
+
+		const nextBtn = this.createKursorButton('Next tip', false);
+		nextBtn.style.width = 'auto';
+		nextBtn.style.padding = '2px 10px';
+		nextBtn.style.fontSize = '12px';
+		const gotItBtn = this.createKursorButton('Got it', false);
+		gotItBtn.style.width = 'auto';
+		gotItBtn.style.padding = '2px 10px';
+		gotItBtn.style.fontSize = '12px';
+
+		const renderTip = () => {
+			const [name, desc] = tips[i];
+			text.textContent = `It looks like you're building a code editor! ${name} is ${desc}`;
+			clip.animate([{ transform: 'rotate(-10deg)' }, { transform: 'rotate(0deg)' }], { duration: 200 });
+		};
+		renderTip();
+
+		const nextListener = addDisposableListener(nextBtn, 'click', () => {
+			i = (i + 1) % tips.length;
+			renderTip();
+		});
+		const dismiss = () => {
+			this.voidSettingsService.setGlobalSetting(KEY as any, true as any);
+			bubble.remove();
+		};
+		const gotItListener = addDisposableListener(gotItBtn, 'click', dismiss);
+		this.transientDisposables.add(nextListener);
+		this.transientDisposables.add(gotItListener);
+		this.currentDisposables.add(nextListener);
+		this.currentDisposables.add(gotItListener);
+
+		controls.appendChild(nextBtn);
+		controls.appendChild(gotItBtn);
+		body.appendChild(text);
+		body.appendChild(controls);
+		bubble.appendChild(clip);
+		bubble.appendChild(body);
+		parent.appendChild(bubble);
+	}
+
 	private mountKursorRow(parent: HTMLElement): void {
 		const checking = $('span');
 		checking.textContent = 'Checking local AI…';
@@ -402,6 +491,8 @@ export class EditorGroupWatermark extends Disposable {
 				bindClick(setup, onSetupLocalAI);
 				return;
 			}
+
+			this.mountClippy(parent);
 
 			const ask = this.createKursorButton('ASK', true, '160px');
 			parent.appendChild(ask);
