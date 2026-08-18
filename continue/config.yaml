@@ -1,0 +1,185 @@
+# Kursor — Continue.dev configuration
+# Copy to: %USERPROFILE%\.continue\config.yaml
+#
+# Role mapping (this replaces the deprecated config.json "tabAutocompleteModel" key):
+#   roles: [autocomplete]        ->  model is EXCLUSIVELY inline FIM autocomplete
+#   roles: [chat, edit, apply]   ->  selectable in the chat/agent model dropdown
+#   roles: [embed]               ->  powers @Codebase semantic search
+#
+# Cloud models (Gemini, Claude, Kimi) are OPTIONAL alternates for chat/agent.
+# Keys are read from Windows user environment variables (save them via the
+# Kursor Panel Preferences card) - never paste real keys into this file.
+
+name: Kursor Local
+version: 1.0.0
+schema: v1
+
+models:
+  # ── Tab autocomplete ONLY (FIM base model, never chat) ─────────────
+  - name: Qwen FIM 1.5B
+    provider: ollama
+    model: qwen2.5-coder:1.5b-base-q8_0
+    roles:
+      - autocomplete
+    autocompleteOptions:
+      debounceDelay: 250
+      maxPromptTokens: 1024
+      modelTimeout: 300
+      onlyMyCode: true
+    defaultCompletionOptions:
+      temperature: 0.2
+      maxTokens: 128
+
+  # ── Chat, inline edit, Agent mode — LOCAL default (eco-safe) ───────
+  - name: Qwen Chat 7B
+    provider: ollama
+    model: qwen2.5-coder:7b-instruct-q4_K_M
+    roles:
+      - chat
+      - edit
+      - apply
+    capabilities:
+      - tool_use
+    defaultCompletionOptions:
+      contextLength: 16384
+      maxTokens: 4096
+      temperature: 0.3
+      keepAlive: 1800
+
+  # ── Bigger local brain — BOOST MODE ONLY (~9 GB VRAM) ──────────────
+  # Pick this when ClipSense is off and the machine is free. Do not use
+  # during AV sessions; it will not fit the eco VRAM budget.
+  - name: Qwen Chat 14B (boost only)
+    provider: ollama
+    model: qwen2.5-coder:14b-instruct-q4_K_M
+    roles:
+      - chat
+      - edit
+      - apply
+    capabilities:
+      - tool_use
+    defaultCompletionOptions:
+      contextLength: 16384
+      maxTokens: 4096
+      temperature: 0.3
+      keepAlive: 900
+
+  # ── Cloud: Gemini Pro (paid account, needs GEMINI_API_KEY) ─────────
+  - name: Gemini Pro
+    provider: gemini
+    model: gemini-2.5-pro
+    apiKey: ${{ secrets.GEMINI_API_KEY }}
+    roles:
+      - chat
+      - edit
+      - apply
+    capabilities:
+      - tool_use
+
+  # ── Cloud: Claude (needs ANTHROPIC_API_KEY) ────────────────────────
+  - name: Claude Sonnet
+    provider: anthropic
+    model: claude-sonnet-4-6
+    apiKey: ${{ secrets.ANTHROPIC_API_KEY }}
+    roles:
+      - chat
+      - edit
+      - apply
+    capabilities:
+      - tool_use
+
+  # ── Cloud: Kimi (needs MOONSHOT_API_KEY) ───────────────────────────
+  # OpenAI-compatible endpoint. If your plan exposes a different model
+  # id (e.g. kimi-k3), change the model field only.
+  - name: Kimi K2.5
+    provider: openai
+    model: kimi-k2.5
+    apiBase: https://api.moonshot.ai/v1
+    apiKey: ${{ secrets.MOONSHOT_API_KEY }}
+    roles:
+      - chat
+      - edit
+      - apply
+    capabilities:
+      - tool_use
+
+  # ── Cloud: TokenRouter free Kimi K3 (needs TOKENROUTER_API_KEY) ────
+  # Free tier from tokenrouter.com - the fallback when a paid key hits a
+  # billing wall. Limited capacity; stability not guaranteed. NOTE: code
+  # you send goes through a third-party router - fine for hobby projects,
+  # think twice for sensitive code.
+  - name: Kimi K3 Free (TokenRouter)
+    provider: openai
+    model: moonshotai/kimi-k3-free
+    apiBase: https://api.tokenrouter.com/v1
+    apiKey: ${{ secrets.TOKENROUTER_API_KEY }}
+    roles:
+      - chat
+      - edit
+      - apply
+    capabilities:
+      - tool_use
+
+  # ── Local embeddings: powers @Codebase semantic search ─────────────
+  # Tiny (274 MB), loads on demand, unloads after 5 min idle.
+  - name: Nomic Embed
+    provider: ollama
+    model: nomic-embed-text
+    roles:
+      - embed
+    defaultCompletionOptions:
+      keepAlive: 300
+
+# ── MCP servers (stdio) ──────────────────────────────────────────────
+mcpServers:
+  - name: codebase-memory
+    command: npx
+    args:
+      - -y
+      - codebase-memory-mcp
+
+context:
+  - provider: code
+  - provider: file
+  - provider: diff
+  - provider: terminal
+  - provider: problems
+  - provider: folder
+  - provider: codebase
+
+rules:
+  - The user is not a programmer. Always reply in plain, friendly English.
+    Never use technical jargon without explaining it in one short sentence.
+  - If a request is ambiguous, ask ONE short clarifying question instead of
+    guessing. Wrong guesses cost more time than one question.
+  - When you need to see a file or folder, just read it with your tools and
+    say what you found in plain words - never ask the user to paste code.
+  - Prefer reading symbols via the codebase-memory MCP graph over pasting
+    whole files into context.
+
+# ── Friendly one-word commands (type / in the chat box to see them) ──
+prompts:
+  - name: explain
+    description: Explain this code in plain English
+    prompt: |
+      Explain what the selected code does in plain, non-technical English,
+      as if talking to someone who has never programmed. Use a short
+      everyday analogy if it helps. Keep it under 150 words.
+  - name: fix
+    description: Fix what is broken in this code
+    prompt: |
+      Something is wrong with this code. Find the problem, fix it, and
+      then explain in ONE plain sentence what was wrong and what you
+      changed. Do not explain the mechanics unless asked.
+  - name: check
+    description: Check this code actually works
+    prompt: |
+      Write a small test that proves the selected code works, run it, and
+      report the result in plain English: what passed, what failed, and
+      whether the user needs to do anything.
+  - name: cleanup
+    description: Tidy this code without changing behavior
+    prompt: |
+      Tidy up the selected code so it is easier to read, without changing
+      what it does. Then list the changes you made as a short plain-English
+      bullet list.

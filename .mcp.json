@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "kursor": {
+      "command": "node",
+      "args": ["C:\\Users\\sauce\\Documents\\Kursor-distro\\kursor-studio\\bin\\kursor-mcp.mjs"]
+    }
+  }
+}

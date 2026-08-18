@@ -1,0 +1,33 @@
+// Cursor-style keybindings for Kursor (VS Code + Continue.dev)
+// Continue already ships Ctrl+L (chat) and Ctrl+I (inline edit) by default —
+// these entries tighten the mapping and add Cursor-isms on top.
+[
+  {
+    // Cursor: Ctrl+L focuses the AI chat. Ensure it wins over any conflicts.
+    "key": "ctrl+l",
+    "command": "continue.focusContinueInput",
+    "when": "editorTextFocus"
+  },
+  {
+    // Cursor: Ctrl+K inline edit  →  Continue's inline edit is Ctrl+I.
+    // If your muscle memory is Ctrl+K, uncomment this:
+    // {
+    //   "key": "ctrl+k",
+    //   "command": "continue.focusContinueInput",
+    //   "when": "editorTextFocus"
+    // },
+    "key": "ctrl+i",
+    "command": "continue.focusContinueInputWithoutNewSession",
+    "when": "editorTextFocus && editorHasSelection"
+  },
+  {
+    // Toggle tab autocomplete quickly when the 1.5B gets chatty during AV sessions.
+    "key": "ctrl+alt+a",
+    "command": "continue.toggleTabAutocompleteEnabled"
+  },
+  {
+    // Cursor-like: Ctrl+` always within reach, Ctrl+J toggles panel like Cursor's bottom chat dock.
+    "key": "ctrl+j",
+    "command": "workbench.action.togglePanel"
+  }
+]

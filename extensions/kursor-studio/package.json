@@ -1,0 +1,32 @@
+{
+  "name": "kursor-studio",
+  "displayName": "Kursor Studio",
+  "description": "Kursor workbench integration: VRAM guard, checkpoints, plain-English agent, profile switching",
+  "version": "0.1.0",
+  "publisher": "kursor",
+  "license": "MIT",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Kursor",
+      "properties": {
+        "kursor.kursorRoot": {
+          "type": "string",
+          "default": "C:\\Users\\sauce\\Documents\\Kursor",
+          "description": "Path to the Kursor folder containing scripts/"
+        }
+      }
+    },
+    "commands": [
+      { "command": "kursor.openPanel", "title": "Kursor: Open Control Panel" },
+      { "command": "kursor.toggleProfile", "title": "Kursor: Toggle Eco/Boost Profile" },
+      { "command": "kursor.panic", "title": "Kursor: PANIC - Unload All Models" },
+      { "command": "kursor.checkpoint", "title": "Kursor: Make Checkpoint" },
+      { "command": "kursor.restoreCheckpoint", "title": "Kursor: Restore a Checkpoint" },
+      { "command": "kursor.ask", "title": "Kursor: Ask in Plain English" }
+    ]
+  }
+}

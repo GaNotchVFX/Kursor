@@ -1,0 +1,16 @@
+{
+  "name": "tokenrouter",
+  "engine": "openai",
+  "display_name": "TokenRouter (free Kimi K3)",
+  "description": "Free-tier Kimi K3 via TokenRouter's OpenAI-compatible endpoint. Key from TOKENROUTER_API_KEY (tokenrouter.com). Free tier: limited capacity, stability not guaranteed. If requests 404, change base_url to https://api.tokenrouter.com/v1.",
+  "api_key_env": "TOKENROUTER_API_KEY",
+  "base_url": "https://api.tokenrouter.com/v1/chat/completions",
+  "models": [
+    {
+      "name": "moonshotai/kimi-k3-free",
+      "context_limit": 262144
+    }
+  ],
+  "supports_streaming": true,
+  "requires_auth": true
+}

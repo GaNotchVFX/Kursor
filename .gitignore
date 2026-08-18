@@ -1,0 +1,14 @@
+# Never commit secrets - keys live in Windows user env vars, not files
+*.key
+*.pem
+secrets.*
+*apikey*
+
+# Backups and local state
+*.bak
+*.void-original
+REBRAND-APPLIED.txt
+
+# OS noise
+Thumbs.db
+Desktop.ini

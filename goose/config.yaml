@@ -1,0 +1,45 @@
+# Kursor — Goose configuration
+# Copy to: %USERPROFILE%\.config\goose\config.yaml
+#
+# Default = fully local inference via Ollama. All extensions are builtin —
+# no external servers, containers, or databases are provisioned.
+#
+# Permission mode (change here, per-launch with kursor-goose.ps1 -Mode,
+# or mid-session with the /mode command):
+#   smart_approve  = low-risk actions auto-approved, destructive ones ask  (default)
+#   approve        = every tool call asks first
+#   auto           = no approvals at all — only when you trust the workflow
+#   chat           = chat only, no file edits or commands
+#
+# Provider switching per session (config stays local-first):
+#   kursor-goose.ps1 -Provider kimi     (custom_providers/kimi.json + MOONSHOT_API_KEY)
+#   kursor-goose.ps1 -Provider claude   (built-in Anthropic + ANTHROPIC_API_KEY)
+
+GOOSE_PROVIDER: ollama
+OLLAMA_HOST: http://localhost:11434
+GOOSE_MODEL: qwen2.5-coder:7b-instruct-q4_K_M
+GOOSE_MODE: smart_approve
+GOOSE_CLI_MIN_PRIORITY: 0.2
+
+extensions:
+  # Shell execution, file read/write, multi-file edits (essential).
+  developer:
+    bundled: true
+    enabled: true
+    name: developer
+    type: builtin
+    timeout: 300
+  # Web fetching, file caching, desktop automation.
+  computercontroller:
+    bundled: true
+    enabled: true
+    name: computercontroller
+    type: builtin
+    timeout: 300
+  # Persistent cross-session memory, stored locally on disk only.
+  memory:
+    bundled: true
+    enabled: true
+    name: memory
+    type: builtin
+    timeout: 300

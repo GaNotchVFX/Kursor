@@ -1,0 +1,52 @@
+{
+  // ── uv virtual environment (strict) ──────────────────────────────
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+  "python.terminal.activateEnvironment": true,
+  "python.terminal.activateEnvInCurrentTerminal": true,
+  "python.analysis.typeCheckingMode": "basic",
+
+  // ── Inline autocomplete (Continue Tab) ────────────────────────────
+  "editor.inlineSuggest.enabled": true,
+  "editor.inlineSuggest.showToolbar": "onHover",
+
+  // ── Cursor-feel editor chrome ─────────────────────────────────────
+  "editor.minimap.enabled": false,
+  "editor.cursorBlinking": "smooth",
+  "editor.cursorSmoothCaretAnimation": "on",
+  "editor.smoothScrolling": true,
+  "editor.fontLigatures": true,
+  "editor.fontFamily": "'Cascadia Code', 'JetBrains Mono', Consolas, monospace",
+  "editor.fontSize": 14,
+  "editor.bracketPairColorization.enabled": true,
+  "editor.guides.bracketPairs": "active",
+  "workbench.editor.enablePreview": false,
+  "window.commandCenter": true,
+  "breadcrumbs.enabled": true,
+  "explorer.compactFolders": false,
+
+  // ── Terminal ──────────────────────────────────────────────────────
+  "terminal.integrated.defaultProfile.windows": "PowerShell",
+  "terminal.integrated.fontSize": 13,
+
+  // ── Python formatting ─────────────────────────────────────────────
+  "[python]": {
+    "editor.formatOnSave": true,
+    "editor.defaultFormatter": "charliermarsh.ruff"
+  },
+
+  // ── Non-programmer comfort pack ────────────────────────────────────
+  // Never lose work: every edit (yours or the AI's) saves itself.
+  "files.autoSave": "afterDelay",
+  "files.autoSaveDelay": 1000,
+  // Silence popups, promos, and phone-home noise.
+  "telemetry.telemetryLevel": "off",
+  "workbench.enableExperiments": false,
+  "workbench.startupEditor": "none",
+  "update.showReleaseNotes": false,
+  "extensions.ignoreRecommendations": true,
+  "workbench.tips.enabled": false,
+  // Built-in undo-for-everything: Timeline view in the Explorer shows
+  // every past version of a file - the non-programmer's safety net.
+  "workbench.localHistory.enabled": true,
+  "workbench.localHistory.maxFileEntries": 100
+}

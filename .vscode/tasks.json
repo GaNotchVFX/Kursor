@@ -1,0 +1,45 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Goose: Kursor session",
+      "detail": "Auto-starts a Goose terminal (local Qwen 7B, smart_approve) when this folder opens.",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", "C:/Users/sauce/Documents/Kursor/scripts/kursor-goose.ps1",
+        "-Mode", "smart_approve",
+        "-Provider", "ollama"
+      ],
+      "runOptions": { "runOn": "folderOpen" },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "goose",
+        "close": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Goose: autonomous session",
+      "detail": "Manual start, full autonomy (GOOSE_MODE=auto). Run via Terminal > Run Task when you trust the workflow.",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", "C:/Users/sauce/Documents/Kursor/scripts/kursor-goose.ps1",
+        "-Mode", "auto",
+        "-Provider", "ollama"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "goose"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

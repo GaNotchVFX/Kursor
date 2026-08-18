@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kursor Control Panel</title>
+    <script>
+        function launchKursor() {
+            vscode.postMessage({ command: 'launchKursor' });
+        }
+
+        function toggleProfile(target) {
+            vscode.postMessage({ command: 'toggleProfile', target: target });
+        }
+
+        function panic() {
+            vscode.postMessage({ command: 'panic' });
+        }
+
+        function makeCheckpoint() {
+            vscode.postMessage({ command: 'makeCheckpoint' });
+        }
+
+        function restoreCheckpoint() {
+            vscode.postMessage({ command: 'restoreCheckpoint' });
+        }
+
+        function askKursor() {
+            vscode.postMessage({ command: 'askKursor' });
+        }
+
+        function loadContent() {
+            fetch('kursor-panel.html')
+                .then(response => response.text())
+                .then(html => {
+                    document.body.innerHTML = html;
+                });
+        }
+    </script>
+</head>
+<body>
+    <button onclick="launchKursor()">Launch Kursor</button>
+    <button onclick="toggleProfile('eco')">Toggle Eco</button>
+    <button onclick="toggleProfile('boost')">Toggle Boost</button>
+    <button onclick="panic()">Panic</button>
+    <button onclick="makeCheckpoint()">Make Checkpoint</button>
+    <button onclick="restoreCheckpoint()">Restore Checkpoint</button>
+    <button onclick="askKursor()">Ask Kursor</button>
+    <div id="content"></div>
+</body>
+</html>
