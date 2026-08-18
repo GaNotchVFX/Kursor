@@ -32,6 +32,8 @@ import { ILLMMessageService } from '../../../contrib/void/common/sendLLMMessageS
 import { IVoidSettingsService } from '../../../contrib/void/common/voidSettingsService.js';
 import { FeatureName } from '../../../contrib/void/common/voidSettingsTypes.js';
 import { IVoidSCMService, VoidGitCheckpoint } from '../../../contrib/void/common/voidSCMTypes.js';
+import { FileAccess } from '../../../../base/common/network.js';
+import { mountAgentSprite, makeSpeechBubble } from '../../../contrib/void/browser/helperAgents.js';
 /* eslint-enable */
 
 const VOID_OPEN_SIDEBAR_ACTION_ID = 'void.sidebar.open';
@@ -251,26 +253,20 @@ export class EditorGroupWatermark extends Disposable {
 		const bubble = $('div');
 		bubble.style.display = 'flex';
 		bubble.style.alignItems = 'flex-start';
-		bubble.style.gap = '10px';
-		bubble.style.maxWidth = '380px';
-		bubble.style.margin = '0 0 12px 0';
-		bubble.style.padding = '10px 12px';
-		bubble.style.borderRadius = '12px';
-		bubble.style.border = '1px solid rgba(127,127,127,0.35)';
-		bubble.style.background = 'rgba(127,127,127,0.10)';
+		bubble.style.gap = '6px';
+		bubble.style.maxWidth = '400px';
+		bubble.style.margin = '0 0 14px 0';
 		bubble.style.textAlign = 'left';
 
-		const clip = $('span');
-		clip.textContent = '📎';
-		clip.style.fontSize = '22px';
-		clip.style.lineHeight = '1';
+		const clip = $('div');
 		clip.style.flexShrink = '0';
+		const mediaRoot = FileAccess.asBrowserUri('vs/workbench/contrib/void/browser/media/HelperSpriteSheets/').toString(true);
+		const disposeSprite = mountAgentSprite(clip, 'greeter', mediaRoot, { size: 72, playGreetThenIdle: true });
+		this.transientDisposables.add(toDisposable(disposeSprite));
 
-		const body = $('div');
-		const text = $('div');
-		text.style.fontSize = '13px';
-		text.style.lineHeight = '1.5';
-		text.style.opacity = '0.95';
+		const balloon = makeSpeechBubble();
+		const body = balloon.el;
+		const text = { set textContent(s: string | null) { balloon.setText(s ?? ''); } } as { textContent: string | null };
 		const controls = $('div');
 		controls.style.marginTop = '8px';
 		controls.style.display = 'flex';
@@ -308,7 +304,6 @@ export class EditorGroupWatermark extends Disposable {
 
 		controls.appendChild(nextBtn);
 		controls.appendChild(gotItBtn);
-		body.appendChild(text);
 		body.appendChild(controls);
 		bubble.appendChild(clip);
 		bubble.appendChild(body);
