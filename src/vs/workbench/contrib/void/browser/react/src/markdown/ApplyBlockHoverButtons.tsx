@@ -87,7 +87,7 @@ export const CopyButton = ({ codeStr, toolTipName }: { codeStr: string | (() => 
 	const onCopy = useCallback(async () => {
 		clipboardService.writeText(typeof codeStr === 'string' ? codeStr : await codeStr())
 			.then(() => { setCopyButtonText(CopyButtonText.Copied) })
-			.catch(() => { setCopyButtonText(CopyButtonText.Error) })
+			.catch(e => { console.error('Error copying code to the clipboard:', e); setCopyButtonText(CopyButtonText.Error) })
 		metricsService.capture('Copy Code', { length: codeStr.length }) // capture the length only
 	}, [metricsService, clipboardService, codeStr, setCopyButtonText])
 
@@ -340,7 +340,13 @@ const ApplyButtonsForEdit = ({
 	const onClickSubmit = useCallback(async () => {
 		if (currStreamStateRef.current === 'streaming') return
 
-		await editCodeService.callBeforeApplyOrEdit(uri)
+		try {
+			await editCodeService.callBeforeApplyOrEdit(uri)
+		}
+		catch (e) {
+			notificationService.info(`Kursor Error: There was a problem preparing Apply: ${e}.`)
+			return
+		}
 
 		const [newApplyingUri, applyDonePromise] = editCodeService.startApplying({
 			from: 'ClickApply',

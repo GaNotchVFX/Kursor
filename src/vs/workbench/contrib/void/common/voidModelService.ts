@@ -49,7 +49,8 @@ class VoidModelService extends Disposable implements IVoidModelService {
 			this._modelRefOfURI[uri.fsPath] = editorModelRef;
 		}
 		catch (e) {
-			console.log('InitializeModel error:', e)
+			console.error('InitializeModel error:', e)
+			throw e // callers rely on the model being available, so don't pretend initialization succeeded
 		}
 	};
 
@@ -74,7 +75,11 @@ class VoidModelService extends Disposable implements IVoidModelService {
 
 
 	getModelSafe = async (uri: URI): Promise<VoidModelType> => {
-		if (!(uri.fsPath in this._modelRefOfURI)) await this.initializeModel(uri);
+		if (!(uri.fsPath in this._modelRefOfURI)) {
+			// this method never throws by contract - initializeModel logs the error, and callers check for a null model
+			try { await this.initializeModel(uri) }
+			catch { return { model: null, editorModel: null } }
+		}
 		return this.getModel(uri);
 
 	};

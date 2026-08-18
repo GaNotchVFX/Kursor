@@ -25,6 +25,7 @@ export const QuickEditChat = ({
 
 	const accessor = useAccessor()
 	const editCodeService = accessor.get('IEditCodeService')
+	const notificationService = accessor.get('INotificationService')
 	const sizerRef = useRef<HTMLDivElement | null>(null)
 	const textAreaRef = useRef<HTMLTextAreaElement | null>(null)
 	const textAreaFnsRef = useRef<TextAreaFns | null>(null)
@@ -71,13 +72,23 @@ export const QuickEditChat = ({
 			startBehavior: 'keep-conflicts',
 		} as const
 
-		await editCodeService.callBeforeApplyOrEdit(opts)
+		try {
+			await editCodeService.callBeforeApplyOrEdit(opts)
+		}
+		catch (e) {
+			textAreaFnsRef.current?.enable()
+			notificationService.info(`Kursor Error: There was a problem starting this edit: ${e}.`)
+			return
+		}
 		const [newApplyingUri, applyDonePromise] = editCodeService.startApplying(opts) ?? []
 		// catch any errors by interrupting the stream
-		applyDonePromise?.catch(e => { if (newApplyingUri) editCodeService.interruptCtrlKStreaming({ diffareaid }) })
+		applyDonePromise?.catch(e => {
+			if (newApplyingUri) editCodeService.interruptCtrlKStreaming({ diffareaid })
+			notificationService.info(`Kursor Error: There was a problem running this edit: ${e}.`)
+		})
 
 
-	}, [isStreamingRef, isDisabled, editCodeService, diffareaid])
+	}, [isStreamingRef, isDisabled, editCodeService, notificationService, diffareaid])
 
 	const onInterrupt = useCallback(() => {
 		if (!isStreamingRef.current) return

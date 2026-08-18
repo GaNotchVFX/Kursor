@@ -137,6 +137,7 @@ export class VoidMainUpdateService extends Disposable implements IVoidUpdateServ
 			return { message, action } as const
 		}
 		catch (e) {
+			console.error('Error checking for Kursor updates:', e)
 			if (explicit) {
 				return {
 					message: `An error occurred when fetching the latest GitHub release tag: ${e}. Please try again in ~5 minutes.`,

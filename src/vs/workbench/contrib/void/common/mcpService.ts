@@ -7,7 +7,7 @@ import { URI } from '../../../../base/common/uri.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { registerSingleton, InstantiationType } from '../../../../platform/instantiation/common/extensions.js';
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
-import { IFileService } from '../../../../platform/files/common/files.js';
+import { FileOperationResult, IFileService, toFileOperationResult } from '../../../../platform/files/common/files.js';
 import { IPathService } from '../../../services/path/common/pathService.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IProductService } from '../../../../platform/product/common/productService.js';
@@ -19,6 +19,7 @@ import { Event, Emitter } from '../../../../base/common/event.js';
 import { InternalToolInfo } from './prompt/prompts.js';
 import { IVoidSettingsService } from './voidSettingsService.js';
 import { MCPUserStateOfName } from './voidSettingsTypes.js';
+import { getErrorMessage } from './sendLLMMessageTypes.js';
 
 
 type MCPServiceState = {
@@ -114,6 +115,7 @@ class MCPService extends Disposable implements IMCPService {
 			await this._refreshMCPServers();
 		} catch (error) {
 			console.error('Error initializing MCPService:', error);
+			this._setHasError(`Error initializing MCP: ${getErrorMessage(error)}`)
 		}
 	}
 
@@ -180,6 +182,8 @@ class MCPService extends Disposable implements IMCPService {
 			});
 		} catch (error) {
 			console.error('Error opening MCP config file:', error);
+			this._setHasError(`Error opening the MCP config file: ${getErrorMessage(error)}`)
+			throw error
 		}
 	}
 
@@ -235,7 +239,9 @@ class MCPService extends Disposable implements IMCPService {
 			await this.fileService.stat(mcpConfigUri);
 			return true;
 		} catch (error) {
-			return false;
+			// only a missing file means "doesn't exist" - permission errors etc should not be silently ignored
+			if (error instanceof Error && toFileOperationResult(error) === FileOperationResult.FILE_NOT_FOUND) return false;
+			throw error;
 		}
 	}
 
@@ -288,13 +294,18 @@ class MCPService extends Disposable implements IMCPService {
 		}
 		const updatedServerNames = Object.keys(newConfigFileJSON.mcpServers).filter(serverName => !addedServerNames.includes(serverName) && !removedServerNames.includes(serverName))
 
-		this.channel.call('refreshMCPServers', {
-			mcpConfigFileJSON: newConfigFileJSON,
-			addedServerNames,
-			removedServerNames,
-			updatedServerNames,
-			userStateOfName: this.voidSettingsService.state.mcpUserStateOfName,
-		})
+		try {
+			await this.channel.call('refreshMCPServers', {
+				mcpConfigFileJSON: newConfigFileJSON,
+				addedServerNames,
+				removedServerNames,
+				updatedServerNames,
+				userStateOfName: this.voidSettingsService.state.mcpUserStateOfName,
+			})
+		} catch (error) {
+			console.error('Error refreshing MCP servers:', error);
+			this._setHasError(`Error refreshing MCP servers: ${getErrorMessage(error)}`)
+		}
 	}
 
 	stringifyResult(result: RawMCPToolCall): string {
@@ -318,12 +329,20 @@ class MCPService extends Disposable implements IMCPService {
 		this._setMCPServerState(serverName, { status: 'loading', tools: [] })
 
 		await this.voidSettingsService.setMCPServerState(serverName, { isOn });
-		this.channel.call('toggleMCPServer', { serverName, isOn })
+		try {
+			await this.channel.call('toggleMCPServer', { serverName, isOn })
+		} catch (error) {
+			console.error(`Error toggling MCP server "${serverName}":`, error);
+			this._setMCPServerState(serverName, { status: 'error', error: getErrorMessage(error) })
+		}
 	}
 
 
 	public async callMCPTool(toolData: MCPToolCallParams): Promise<{ result: RawMCPToolCall }> {
 		const result = await this.channel.call<RawMCPToolCall>('callTool', toolData);
+		if (!result) {
+			throw new Error(`Error: no result was returned when calling tool ${toolData.toolName}.`)
+		}
 		if (result.event === 'error') {
 			throw new Error(`Error: ${result.text}`)
 		}

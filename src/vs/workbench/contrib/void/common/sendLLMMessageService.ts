@@ -3,7 +3,7 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE.txt for more information.
  *--------------------------------------------------------------------------------------*/
 
-import { EventLLMMessageOnTextParams, EventLLMMessageOnErrorParams, EventLLMMessageOnFinalMessageParams, ServiceSendLLMMessageParams, MainSendLLMMessageParams, MainLLMMessageAbortParams, ServiceModelListParams, EventModelListOnSuccessParams, EventModelListOnErrorParams, MainModelListParams, OllamaModelResponse, OpenaiCompatibleModelResponse, } from './sendLLMMessageTypes.js';
+import { EventLLMMessageOnTextParams, EventLLMMessageOnErrorParams, EventLLMMessageOnFinalMessageParams, ServiceSendLLMMessageParams, MainSendLLMMessageParams, MainLLMMessageAbortParams, ServiceModelListParams, EventModelListOnSuccessParams, EventModelListOnErrorParams, MainModelListParams, OllamaModelResponse, OpenaiCompatibleModelResponse, getErrorMessage, } from './sendLLMMessageTypes.js';
 
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
 import { registerSingleton, InstantiationType } from '../../../../platform/instantiation/common/extensions.js';
@@ -134,14 +134,20 @@ export class LLMMessageService extends Disposable implements ILLMMessageService 
 			settingsOfProvider,
 			modelSelection,
 			mcpTools,
-		} satisfies MainSendLLMMessageParams);
+		} satisfies MainSendLLMMessageParams)
+			// if the call itself fails, no onError event will ever come back over the channel, so report it here
+			.catch(error => {
+				this.llmMessageHooks.onError[requestId]?.({ requestId, message: getErrorMessage(error), fullError: error instanceof Error ? error : null })
+				this._clearChannelHooks(requestId)
+			});
 
 		return requestId
 	}
 
 	abort(requestId: string) {
 		this.llmMessageHooks.onAbort[requestId]?.() // calling the abort hook here is instant (doesn't go over a channel)
-		this.channel.call('abort', { requestId } satisfies MainLLMMessageAbortParams);
+		this.channel.call('abort', { requestId } satisfies MainLLMMessageAbortParams)
+			.catch(error => { console.error('Error aborting LLM message:', error) });
 		this._clearChannelHooks(requestId)
 	}
 
@@ -162,6 +168,9 @@ export class LLMMessageService extends Disposable implements ILLMMessageService 
 			providerName: 'ollama',
 			requestId: requestId_,
 		} satisfies MainModelListParams<OllamaModelResponse>)
+			.catch(error => {
+				this.listHooks.ollama.error[requestId_]?.({ requestId: requestId_, error: getErrorMessage(error) })
+			})
 	}
 
 
@@ -180,6 +189,9 @@ export class LLMMessageService extends Disposable implements ILLMMessageService 
 			settingsOfProvider,
 			requestId: requestId_,
 		} satisfies MainModelListParams<OpenaiCompatibleModelResponse>)
+			.catch(error => {
+				this.listHooks.openAICompat.error[requestId_]?.({ requestId: requestId_, error: getErrorMessage(error) })
+			})
 	}
 
 	private _clearChannelHooks(requestId: string) {

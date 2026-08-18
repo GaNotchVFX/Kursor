@@ -294,6 +294,7 @@ class VoidSettingsService extends Disposable implements IVoidSettingsService {
 			if (readS.globalSettings.autoAcceptLLMChanges === undefined) readS.globalSettings.autoAcceptLLMChanges = false;
 		}
 		catch (e) {
+			console.error('Error reading Kursor settings, falling back to defaults:', e)
 			readS = defaultState()
 		}
 
@@ -333,6 +334,7 @@ class VoidSettingsService extends Disposable implements IVoidSettingsService {
 		}
 
 		catch (e) {
+			console.error('Error migrating Kursor settings, falling back to defaults:', e)
 			readS = defaultState()
 		}
 

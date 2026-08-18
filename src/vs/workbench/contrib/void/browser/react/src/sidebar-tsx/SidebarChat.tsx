@@ -1565,7 +1565,8 @@ const toolNameToDesc = (toolName: BuiltinToolName, _toolParams: BuiltinToolCallP
 	try {
 		return x[toolName]?.() || { desc1: '' }
 	}
-	catch {
+	catch (e) {
+		console.error(`Error getting title of tool ${toolName}:`, e)
 		return { desc1: '' }
 	}
 }
@@ -1589,7 +1590,7 @@ const ToolRequestAcceptRejectButtons = ({ toolName }: { toolName: ToolName }) =>
 		try {
 			const threadId = chatThreadsService.state.currentThreadId
 			chatThreadsService.rejectLatestToolRequest(threadId)
-		} catch (e) { console.error('Error while approving message in chat:', e) }
+		} catch (e) { console.error('Error while rejecting message in chat:', e) }
 		metricsService.capture('Tool Request Rejected', {})
 	}, [chatThreadsService, metricsService])
 
@@ -1798,7 +1799,8 @@ const CommandTool = ({ toolMessage, type, threadId }: { threadId: string } & ({
 		try {
 			terminal.attachToElement(container);
 			terminal.setVisible(true)
-		} catch {
+		} catch (e) {
+			console.error('Error attaching terminal to the chat message:', e)
 		}
 
 		// Listen for size changes of the container and keep the terminal layout in sync.

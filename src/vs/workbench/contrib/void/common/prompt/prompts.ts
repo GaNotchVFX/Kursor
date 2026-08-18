@@ -554,6 +554,8 @@ export const readFile = async (fileService: IFileService, uri: URI, fileSizeLimi
 		return { val, truncated: false, fullFileLen: val.length }
 	}
 	catch (e) {
+		// callers treat a null val as "unavailable", so at least make the reason visible
+		console.error(`Error reading file ${uri.fsPath}:`, e)
 		return { val: null }
 	}
 }
