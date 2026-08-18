@@ -25,8 +25,14 @@ the Kursor Panel baked in. Free. Dummy proof."
 ## PHASE 0 — STOP THE BLEEDING (30 min, do first, no exceptions)
 0.1  git init C:\Users\sauce\Documents\Kursor; commit everything as-is ("panel work, pre-integration snapshot").
      Push to a new branch `panel-source` on GaNotchVFX/Kursor (orphan branch is fine). Unversioned = unacceptable.
-0.2  Recon: `gh pr list -R GaNotchVFX/Kursor`, `gh pr checks 4`, `gh pr checks 5`; branch inventory;
-     diff v1.0.0 zip manifest vs main to learn what the shipped build actually contains.
+0.2  Recon [DONE 2026-08-17]: FIVE open PRs, not two. Merge order matters:
+     #1 command-injection fix in SCM git bridge + workflow perms — SECURITY, merge FIRST in Phase 1.
+     #2 refactor void contrib into shared helpers — TOUCHES THE SAME FILES Phase 2 edits. Sequence hazard;
+        decide before/after Phase 2 deliberately, do not merge ad hoc.
+     #3 propagate swallowed errors — low risk, merge in Phase 1.
+     #4 +748 void unit tests — Devin Review PASS, safe (Phase 1).
+     #5 Ollama wizard — NO CI, untested; strip Goose + manual-verify before trust (Phase 1).
+     Still TODO in 0.2: diff v1.0.0 zip manifest vs main to learn what the shipped build contains.
 0.3  Read kursor-panel.html + Kursor Panel.bat. Produce BUTTON_INVENTORY.md: every button, what it invokes,
      whether it needs Goose or is just a command. STOP — Brandon approves which buttons ship. (5-min gate.)
 
