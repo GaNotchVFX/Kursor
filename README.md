@@ -21,6 +21,17 @@ didn't choose.
 - **Cursor-style workflow, free.** Inline autocomplete (FIM), chat,
   multi-file agent edits via Goose, checkpoints and restore.
 
+## Getting a free local setup
+
+`docs/local-ai-setup.md` walks through Ollama + `qwen2.5-coder` (chat, agent,
+tab completion) inside Kursor, and the same models in Cline / Roo Code /
+Continue if you also use stock VS Code. On Windows the whole thing is one
+command:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/setup-local-ai.ps1
+```
+
 ## Status
 
 Unsigned preview builds. Windows SmartScreen will warn until our free

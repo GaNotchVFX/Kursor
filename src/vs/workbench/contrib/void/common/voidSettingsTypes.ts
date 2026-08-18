@@ -457,7 +457,7 @@ export type GlobalSettings = {
 export const defaultGlobalSettings: GlobalSettings = {
 	autoRefreshModels: true,
 	aiInstructions: '',
-	enableAutocomplete: false,
+	enableAutocomplete: true,
 	syncApplyToChat: true,
 	syncSCMToChat: true,
 	enableFastApply: true,

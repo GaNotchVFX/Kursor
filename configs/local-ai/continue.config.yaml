@@ -1,0 +1,39 @@
+# Continue.dev config for 100% local models served by Ollama.
+# Copy to ~/.continue/config.yaml (scripts/setup-local-ai.ps1 does this for you).
+name: Local Assistant
+version: 1.0.0
+schema: v1
+
+models:
+  - name: qwen2.5-coder:32b (chat/edit)
+    provider: ollama
+    model: qwen2.5-coder:32b
+    apiBase: http://localhost:11434
+    roles:
+      - chat
+      - edit
+      - apply
+    defaultCompletionOptions:
+      contextLength: 32768
+
+  - name: qwen2.5-coder:14b (tab autocomplete)
+    provider: ollama
+    model: qwen2.5-coder:14b
+    apiBase: http://localhost:11434
+    roles:
+      - autocomplete
+
+  - name: nomic-embed-text (@Codebase index)
+    provider: ollama
+    model: nomic-embed-text
+    apiBase: http://localhost:11434
+    roles:
+      - embed
+
+context:
+  - provider: code
+  - provider: diff
+  - provider: terminal
+  - provider: problems
+  - provider: folder
+  - provider: codebase
