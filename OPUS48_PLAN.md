@@ -49,6 +49,10 @@ the Kursor Panel baked in. Free. Dummy proof."
 2.1  Port approved buttons from kursor-panel.html into a Void workbench contrib that REPLACES the stock
      welcome screen (the Open Folder / Open SSH page). Buttons invoke Void agent + VS Code commands directly.
      No Goose process. No embedded HTML wrapper. Native contrib, same React pipeline as the rest of void/.
+     APPROVED BUTTON SET (Brandon 2026-08-17, see BUTTON_INVENTORY.md): Ask (chat), Eco, Boost,
+     Panic/SHOW, Make Checkpoint, Restore Checkpoint. Dropped: Launch Kursor.
+     NOTE: panel prototype never ran (extension.js syntax error + missing check_vram.ps1) — REBUILD intent,
+     do not port the dead JS. Checkpoint/Restore = friendly git stash/commit + restore wrappers.
 2.2  Panel defaults (zero-config): provider Ollama http://localhost:11434, chat/agent = qwen-coder-32k,
      tab completion = qwen2.5-coder:14b. If Ollama missing → panel shows ONE button: "Set up local AI"
      → runs PR #5 wizard. That is the dummy-proof path.
