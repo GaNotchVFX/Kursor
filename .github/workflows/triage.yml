@@ -5,6 +5,9 @@ on:
   schedule:
     - cron: '0 */6 * * *'    # every 6 hrs (UTC)
 
+permissions:
+  contents: read
+
 jobs:
   roadmap:
     runs-on: ubuntu-latest

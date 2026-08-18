@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------*/
 
 import { promisify } from 'util'
-import { exec as _exec } from 'child_process'
+import { execFile as _execFile } from 'child_process'
 import { IVoidSCMService } from '../common/voidSCMTypes.js'
 
 interface NumStat {
@@ -13,23 +13,26 @@ interface NumStat {
 	removed: number
 }
 
-const exec = promisify(_exec)
+const execFile = promisify(_execFile)
 
 //8000 and 10 were chosen after some experimentation on small-to-moderately sized changes
 const MAX_DIFF_LENGTH = 8000
 const MAX_DIFF_FILES = 10
 
-const git = async (command: string, path: string): Promise<string> => {
-	const { stdout, stderr } = await exec(`${command}`, { cwd: path })
+// args are passed to git directly (never through a shell) so that paths and
+// filenames containing shell metacharacters cannot be interpreted as commands
+const git = async (args: string[], path: string): Promise<string> => {
+	const { stdout, stderr } = await execFile('git', args, { cwd: path })
 	if (stderr) {
 		throw new Error(stderr)
 	}
 	return stdout.trim()
 }
 
+const stagedArgs = (useStagedChanges: boolean): string[] => useStagedChanges ? ['--staged'] : []
+
 const getNumStat = async (path: string, useStagedChanges: boolean): Promise<NumStat[]> => {
-	const staged = useStagedChanges ? '--staged' : ''
-	const output = await git(`git diff --numstat ${staged}`, path)
+	const output = await git(['diff', '--numstat', ...stagedArgs(useStagedChanges)], path)
 	return output
 		.split('\n')
 		.map((line) => {
@@ -43,13 +46,12 @@ const getNumStat = async (path: string, useStagedChanges: boolean): Promise<NumS
 }
 
 const getSampledDiff = async (file: string, path: string, useStagedChanges: boolean): Promise<string> => {
-	const staged = useStagedChanges ? '--staged' : ''
-	const diff = await git(`git diff --unified=0 --no-color ${staged} -- "${file}"`, path)
+	const diff = await git(['diff', '--unified=0', '--no-color', ...stagedArgs(useStagedChanges), '--', file], path)
 	return diff.slice(0, MAX_DIFF_LENGTH)
 }
 
 const hasStagedChanges = async (path: string): Promise<boolean> => {
-	const output = await git('git diff --staged --name-only', path)
+	const output = await git(['diff', '--staged', '--name-only'], path)
 	return output.length > 0
 }
 
@@ -58,8 +60,7 @@ export class VoidSCMService implements IVoidSCMService {
 
 	async gitStat(path: string): Promise<string> {
 		const useStagedChanges = await hasStagedChanges(path)
-		const staged = useStagedChanges ? '--staged' : ''
-		return git(`git diff --stat ${staged}`, path)
+		return git(['diff', '--stat', ...stagedArgs(useStagedChanges)], path)
 	}
 
 	async gitSampledDiffs(path: string): Promise<string> {
@@ -73,10 +74,10 @@ export class VoidSCMService implements IVoidSCMService {
 	}
 
 	gitBranch(path: string): Promise<string> {
-		return git('git branch --show-current', path)
+		return git(['branch', '--show-current'], path)
 	}
 
 	gitLog(path: string): Promise<string> {
-		return git('git log --pretty=format:"%h|%s|%ad" --date=short --no-merges -n 5', path)
+		return git(['log', '--pretty=format:%h|%s|%ad', '--date=short', '--no-merges', '-n', '5'], path)
 	}
 }
