@@ -4,12 +4,12 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { localize } from '../../../../nls.js';
-import { Disposable, DisposableStore, IDisposable } from '../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { isMacintosh, isNative, OS } from '../../../../base/common/platform.js';
 import { IKeybindingService } from '../../../../platform/keybinding/common/keybinding.js';
 import { IWorkspaceContextService, WorkbenchState } from '../../../../platform/workspace/common/workspace.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
-import { append, clearNode, $, h } from '../../../../base/browser/dom.js';
+import { append, clearNode, $, h, addDisposableListener } from '../../../../base/browser/dom.js';
 import { KeybindingLabel } from '../../../../base/browser/ui/keybindingLabel/keybindingLabel.js';
 import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { defaultKeybindingLabelStyles } from '../../../../platform/theme/browser/defaultStyles.js';
@@ -23,11 +23,21 @@ import { OpenFileFolderAction, OpenFolderAction } from '../../actions/workspaceA
 import { IWindowOpenable } from '../../../../platform/window/common/window.js';
 import { splitRecentLabel } from '../../../../base/common/labels.js';
 import { IViewsService } from '../../../services/views/common/viewsService.js';
+import { INotificationService, Severity } from '../../../../platform/notification/common/notification.js';
 
 /* eslint-disable */ // Void
 import { VOID_CTRL_K_ACTION_ID, VOID_CTRL_L_ACTION_ID } from '../../../contrib/void/browser/actionIDs.js';
 import { VIEWLET_ID as REMOTE_EXPLORER_VIEWLET_ID } from '../../../contrib/remote/browser/remoteExplorer.js';
+import { ILLMMessageService } from '../../../contrib/void/common/sendLLMMessageService.js';
+import { IVoidSettingsService } from '../../../contrib/void/common/voidSettingsService.js';
+import { FeatureName } from '../../../contrib/void/common/voidSettingsTypes.js';
+import { IVoidSCMService, VoidGitCheckpoint } from '../../../contrib/void/common/voidSCMTypes.js';
 /* eslint-enable */
+
+const VOID_OPEN_SIDEBAR_ACTION_ID = 'void.sidebar.open';
+const BOOST_MODEL = 'qwen-coder-32k';
+const ECO_MODEL = 'qwen2.5-coder:14b';
+const CHAT_FEATURES: FeatureName[] = ['Chat', 'Ctrl+K', 'Apply', 'SCM'];
 
 // interface WatermarkEntry {
 // 	readonly id: string;
@@ -100,6 +110,10 @@ export class EditorGroupWatermark extends Disposable {
 		@IHostService private readonly hostService: IHostService,
 		@ILabelService private readonly labelService: ILabelService,
 		@IViewsService private readonly viewsService: IViewsService,
+		@ILLMMessageService private readonly llmMessageService: ILLMMessageService,
+		@IVoidSettingsService private readonly voidSettingsService: IVoidSettingsService,
+		@IVoidSCMService private readonly voidSCMService: IVoidSCMService,
+		@INotificationService private readonly notificationService: INotificationService,
 	) {
 		super();
 
@@ -156,7 +170,268 @@ export class EditorGroupWatermark extends Disposable {
 		// }));
 	}
 
+	private workspacePath(): string | undefined {
+		return this.contextService.getWorkspace().folders[0]?.uri.fsPath;
+	}
 
+	private pointChatAt(modelName: string): void {
+		this.voidSettingsService.addModel('ollama', modelName);
+		for (const featureName of CHAT_FEATURES) {
+			this.voidSettingsService.setModelSelectionOfFeature(featureName, { providerName: 'ollama', modelName });
+		}
+	}
+
+	private pointTabAt(modelName: string): void {
+		this.voidSettingsService.addModel('ollama', modelName);
+		this.voidSettingsService.setModelSelectionOfFeature('Autocomplete', { providerName: 'ollama', modelName });
+	}
+
+	private probeOllama(): Promise<boolean> {
+		return new Promise(resolve => {
+			let settled = false;
+			let timeoutId: ReturnType<typeof setTimeout> | undefined;
+			const finish = (ok: boolean) => {
+				if (settled) {
+					return;
+				}
+				settled = true;
+				if (timeoutId !== undefined) {
+					clearTimeout(timeoutId);
+				}
+				resolve(ok);
+			};
+			timeoutId = setTimeout(() => finish(false), 5000);
+			const timeoutDisposable = toDisposable(() => {
+				clearTimeout(timeoutId);
+				finish(false);
+			});
+			this.transientDisposables.add(timeoutDisposable);
+			this.currentDisposables.add(timeoutDisposable);
+			this.llmMessageService.ollamaList({
+				providerName: 'ollama',
+				onSuccess: () => finish(true),
+				onError: () => finish(false),
+			});
+		});
+	}
+
+	private createKursorButton(label: string, primary: boolean, extraWidth?: string): HTMLButtonElement {
+		const button = h('button');
+		button.root.classList.add(primary ? 'void-openfolder-button' : 'void-openssh-button', 'monaco-button');
+		button.root.style.display = 'block';
+		if (extraWidth) {
+			button.root.style.width = extraWidth;
+		}
+		button.root.textContent = label;
+		return button.root as HTMLButtonElement;
+	}
+
+	private mountKursorRow(parent: HTMLElement): void {
+		const checking = $('span');
+		checking.textContent = 'Checking local AI…';
+		checking.style.opacity = '0.8';
+		parent.appendChild(checking);
+
+		const buttons: HTMLButtonElement[] = [];
+		let busy = false;
+		const setBusy = (on: boolean) => {
+			busy = on;
+			for (const button of buttons) {
+				button.disabled = on;
+				button.style.opacity = on ? '0.4' : '1';
+				button.style.cursor = on ? 'default' : 'pointer';
+			}
+		};
+
+		const bindClick = (button: HTMLButtonElement, onClick: () => void) => {
+			const listener = addDisposableListener(button, 'click', () => {
+				if (busy || button.disabled) {
+					return;
+				}
+				onClick();
+			});
+			this.transientDisposables.add(listener);
+			this.currentDisposables.add(listener);
+		};
+
+		const onAsk = () => {
+			this.voidSettingsService.setGlobalSetting('isOnboardingComplete', true);
+			void this.commandService.executeCommand(VOID_OPEN_SIDEBAR_ACTION_ID);
+		};
+
+		const onShow = async () => {
+			setBusy(true);
+			try {
+				const result = await this.llmMessageService.ollamaUnloadAll();
+				const vram = result.vramBeforeMiB !== null && result.vramAfterMiB !== null
+					? ` VRAM ${result.vramBeforeMiB}→${result.vramAfterMiB} MiB`
+					: '';
+				const leftover = result.remaining.length ? ` still loaded: ${result.remaining.join(', ')}` : ' VRAM released';
+				this.notificationService.info(`SHOW: unloaded ${result.unloaded.length || 'none'}.${leftover}${vram}`);
+			} catch (err) {
+				this.notificationService.info(`SHOW failed: ${err}`);
+			} finally {
+				setBusy(false);
+			}
+		};
+
+		const onBoost = async () => {
+			setBusy(true);
+			try {
+				this.pointChatAt(BOOST_MODEL);
+				this.pointTabAt(ECO_MODEL);
+				await this.llmMessageService.ollamaKeepAlive(BOOST_MODEL, '30m');
+				this.notificationService.info('BOOST');
+			} catch (err) {
+				this.notificationService.info(`BOOST failed: ${err}`);
+			} finally {
+				setBusy(false);
+			}
+		};
+
+		const onEco = async () => {
+			setBusy(true);
+			try {
+				this.pointChatAt(ECO_MODEL);
+				this.pointTabAt(ECO_MODEL);
+				await this.llmMessageService.ollamaKeepAlive(ECO_MODEL, 0);
+				this.notificationService.info('ECO');
+			} catch (err) {
+				this.notificationService.info(`ECO failed: ${err}`);
+			} finally {
+				setBusy(false);
+			}
+		};
+
+		const onCheckpoint = async () => {
+			const path = this.workspacePath();
+			if (!path) {
+				this.notificationService.info('CHECKPOINT: open a folder first.');
+				return;
+			}
+			setBusy(true);
+			const message = `checkpoint ${new Date().toISOString()}`;
+			try {
+				const result = await this.voidSCMService.gitCheckpoint(path, message);
+				this.notificationService.info(result ? `CHECKPOINT: ${result.split('\n')[0]}` : `Checkpoint saved: ${message}`);
+			} catch (err) {
+				this.notificationService.info(`CHECKPOINT failed: ${err}`);
+			} finally {
+				setBusy(false);
+			}
+		};
+
+		const restorePick = async (checkpoint: VoidGitCheckpoint) => {
+			const path = this.workspacePath();
+			if (!path) {
+				return;
+			}
+			this.notificationService.prompt(
+				Severity.Warning,
+				`Restore ${checkpoint.subject}? This can overwrite local files.`,
+				[
+					{
+						label: 'Restore',
+						run: () => {
+							void (async () => {
+								setBusy(true);
+								try {
+									const result = await this.voidSCMService.gitRestoreCheckpoint(path, checkpoint);
+									this.notificationService.info(result ? `RESTORE: ${result.split('\n')[0]}` : `Restored ${checkpoint.subject}`);
+								} catch (err) {
+									this.notificationService.info(`RESTORE failed: ${err}`);
+								} finally {
+									setBusy(false);
+								}
+							})();
+						}
+					},
+					{ label: 'Cancel', run: () => undefined, isSecondary: true }
+				]
+			);
+		};
+
+		const onRestore = async () => {
+			const path = this.workspacePath();
+			if (!path) {
+				this.notificationService.info('RESTORE: open a folder first.');
+				return;
+			}
+			setBusy(true);
+			try {
+				const list = await this.voidSCMService.gitListCheckpoints(path);
+				clearNode(checkpointBox);
+				if (!list.length) {
+					this.notificationService.info('RESTORE: no checkpoints yet');
+					return;
+				}
+				for (const checkpoint of list) {
+					const pick = this.createKursorButton(`${checkpoint.kind} ${checkpoint.subject}`, false);
+					pick.style.width = 'auto';
+					pick.style.maxWidth = '360px';
+					checkpointBox.appendChild(pick);
+					buttons.push(pick);
+					bindClick(pick, () => { void restorePick(checkpoint); });
+				}
+			} catch (err) {
+				this.notificationService.info(`RESTORE failed: ${err}`);
+			} finally {
+				setBusy(false);
+			}
+		};
+
+		const onSetupLocalAI = () => {
+			this.voidSettingsService.setGlobalSetting('isOnboardingComplete', false);
+		};
+
+		const checkpointBox = $('div');
+		checkpointBox.style.display = 'flex';
+		checkpointBox.style.flexDirection = 'column';
+		checkpointBox.style.alignItems = 'center';
+		checkpointBox.style.gap = '4px';
+
+		void this.probeOllama().then(reachable => {
+			if (!parent.isConnected) {
+				return;
+			}
+			clearNode(parent);
+			if (!reachable) {
+				const setup = this.createKursorButton('Set up local AI', true);
+				parent.appendChild(setup);
+				buttons.push(setup);
+				bindClick(setup, onSetupLocalAI);
+				return;
+			}
+
+			const ask = this.createKursorButton('ASK', true, '160px');
+			parent.appendChild(ask);
+			buttons.push(ask);
+			bindClick(ask, onAsk);
+
+			const row = $('div');
+			row.style.display = 'flex';
+			row.style.flexWrap = 'wrap';
+			row.style.justifyContent = 'center';
+			row.style.gap = '8px';
+			parent.appendChild(row);
+
+			const specs: Array<{ label: string; onClick: () => void }> = [
+				{ label: 'BOOST', onClick: () => { void onBoost(); } },
+				{ label: 'ECO', onClick: () => { void onEco(); } },
+				{ label: 'SHOW', onClick: () => { void onShow(); } },
+				{ label: 'CHECKPOINT', onClick: () => { void onCheckpoint(); } },
+				{ label: 'RESTORE', onClick: () => { void onRestore(); } },
+			];
+			for (const spec of specs) {
+				const button = this.createKursorButton(spec.label, false);
+				row.appendChild(button);
+				buttons.push(button);
+				bindClick(button, spec.onClick);
+			}
+
+			parent.appendChild(checkpointBox);
+		});
+	}
 
 	private render(): void {
 
@@ -221,6 +496,14 @@ export class EditorGroupWatermark extends Disposable {
 				}
 				buttonContainer.appendChild(openSSHButton.root);
 
+				const kursorBox = $('div');
+				kursorBox.style.display = 'flex';
+				kursorBox.style.flexDirection = 'column';
+				kursorBox.style.alignItems = 'center';
+				kursorBox.style.gap = '8px';
+				kursorBox.style.marginTop = '8px';
+				buttonContainer.appendChild(kursorBox);
+				this.mountKursorRow(kursorBox);
 
 				// Recents
 				if (recentlyOpened.length !== 0) {
