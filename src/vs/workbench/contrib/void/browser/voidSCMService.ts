@@ -9,7 +9,7 @@ import { Action2, MenuId, registerAction2 } from '../../../../platform/actions/c
 import { ContextKeyExpr, IContextKey, IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js'
 import { ISCMService } from '../../scm/common/scm.js'
 import { ProxyChannel } from '../../../../base/parts/ipc/common/ipc.js'
-import { IVoidSCMService } from '../common/voidSCMTypes.js'
+import { IVoidSCMService, VoidGitCheckpoint } from '../common/voidSCMTypes.js'
 import { IMainProcessService } from '../../../../platform/ipc/common/mainProcessService.js'
 import { IVoidSettingsService } from '../common/voidSettingsService.js'
 import { IConvertToLLMMessageService } from './convertToLLMMessageService.js'
@@ -228,3 +228,22 @@ class LoadingGenerateCommitMessageAction extends Action2 {
 registerAction2(GenerateCommitMessageAction)
 registerAction2(LoadingGenerateCommitMessageAction)
 registerSingleton(IGenerateCommitMessageService, GenerateCommitMessageService, InstantiationType.Delayed)
+
+class VoidSCMRendererService implements IVoidSCMService {
+	readonly _serviceBrand: undefined
+	private readonly proxy: IVoidSCMService
+
+	constructor(@IMainProcessService mainProcessService: IMainProcessService) {
+		this.proxy = ProxyChannel.toService<IVoidSCMService>(mainProcessService.getChannel('void-channel-scm'))
+	}
+
+	gitStat(path: string) { return this.proxy.gitStat(path) }
+	gitSampledDiffs(path: string) { return this.proxy.gitSampledDiffs(path) }
+	gitBranch(path: string) { return this.proxy.gitBranch(path) }
+	gitLog(path: string) { return this.proxy.gitLog(path) }
+	gitCheckpoint(path: string, message: string) { return this.proxy.gitCheckpoint(path, message) }
+	gitListCheckpoints(path: string) { return this.proxy.gitListCheckpoints(path) }
+	gitRestoreCheckpoint(path: string, checkpoint: VoidGitCheckpoint) { return this.proxy.gitRestoreCheckpoint(path, checkpoint) }
+}
+
+registerSingleton(IVoidSCMService, VoidSCMRendererService, InstantiationType.Delayed)

@@ -11,7 +11,8 @@ import { Emitter, Event } from '../../../../base/common/event.js';
 import { EventLLMMessageOnTextParams, EventLLMMessageOnErrorParams, EventLLMMessageOnFinalMessageParams, MainSendLLMMessageParams, AbortRef, SendLLMMessageParams, MainLLMMessageAbortParams, ModelListParams, EventModelListOnSuccessParams, EventModelListOnErrorParams, OllamaModelResponse, OpenaiCompatibleModelResponse, MainModelListParams, } from '../common/sendLLMMessageTypes.js';
 import { sendLLMMessage } from './llmMessage/sendLLMMessage.js'
 import { IMetricsService } from '../common/metricsService.js';
-import { sendLLMMessageToProviderImplementation } from './llmMessage/sendLLMMessage.impl.js';
+import { ollamaKeepAlive, ollamaUnloadAll, sendLLMMessageToProviderImplementation } from './llmMessage/sendLLMMessage.impl.js';
+import { SettingsOfProvider } from '../common/voidSettingsTypes.js';
 
 // NODE IMPLEMENTATION - calls actual sendLLMMessage() and returns listeners to it
 
@@ -80,12 +81,23 @@ export class LLMMessageChannel implements IServerChannel {
 			else if (command === 'openAICompatibleList') {
 				this._callOpenAICompatibleList(params)
 			}
+			else if (command === 'ollamaKeepAlive') {
+				const { settingsOfProvider, modelName, keepAlive } = params as { settingsOfProvider: SettingsOfProvider, modelName: string, keepAlive: string | number }
+				return ollamaKeepAlive({ settingsOfProvider, modelName, keepAlive })
+			}
+			else if (command === 'ollamaUnloadAll') {
+				const { settingsOfProvider } = params as { settingsOfProvider: SettingsOfProvider }
+				return ollamaUnloadAll({ settingsOfProvider })
+			}
 			else {
 				throw new Error(`Kursor sendLLM: command "${command}" not recognized.`)
 			}
 		}
 		catch (e) {
 			console.log('llmMessageChannel: Call Error:', e)
+			if (command === 'ollamaKeepAlive' || command === 'ollamaUnloadAll') {
+				throw e
+			}
 		}
 	}
 

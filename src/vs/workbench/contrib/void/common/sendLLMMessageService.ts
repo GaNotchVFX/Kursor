@@ -18,12 +18,21 @@ import { IMCPService } from './mcpService.js';
 // calls channel to implement features
 export const ILLMMessageService = createDecorator<ILLMMessageService>('llmMessageService');
 
+export type OllamaUnloadAllResult = {
+	unloaded: string[]
+	remaining: string[]
+	vramBeforeMiB: number | null
+	vramAfterMiB: number | null
+}
+
 export interface ILLMMessageService {
 	readonly _serviceBrand: undefined;
 	sendLLMMessage: (params: ServiceSendLLMMessageParams) => string | null;
 	abort: (requestId: string) => void;
 	ollamaList: (params: ServiceModelListParams<OllamaModelResponse>) => void;
 	openAICompatibleList: (params: ServiceModelListParams<OpenaiCompatibleModelResponse>) => void;
+	ollamaKeepAlive: (modelName: string, keepAlive: string | number) => Promise<void>;
+	ollamaUnloadAll: () => Promise<OllamaUnloadAllResult>;
 }
 
 
@@ -164,6 +173,16 @@ export class LLMMessageService extends Disposable implements ILLMMessageService 
 		} satisfies MainModelListParams<OllamaModelResponse>)
 	}
 
+
+	ollamaKeepAlive = (modelName: string, keepAlive: string | number) => {
+		const { settingsOfProvider } = this.voidSettingsService.state
+		return this.channel.call('ollamaKeepAlive', { settingsOfProvider, modelName, keepAlive }) as Promise<void>
+	}
+
+	ollamaUnloadAll = () => {
+		const { settingsOfProvider } = this.voidSettingsService.state
+		return this.channel.call('ollamaUnloadAll', { settingsOfProvider }) as Promise<OllamaUnloadAllResult>
+	}
 
 	openAICompatibleList = (params: ServiceModelListParams<OpenaiCompatibleModelResponse>) => {
 		const { onSuccess, onError, ...proxyParams } = params

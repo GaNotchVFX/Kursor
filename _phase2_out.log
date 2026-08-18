@@ -1,0 +1,30 @@
+The 6-button Kursor row is in `VoidOnboarding.tsx`. Shell is blocked in this session, so I could not create `feat/onboarding-panel`, commit per button, run `buildreact`/`compile`, launch, or open the PR.
+
+**Onboarding panel (page 0)**  
+- Ollama up: ASK (centerpiece) plus SHOW, BOOST, ECO, CHECKPOINT, RESTORE.  
+- Ollama down: one **Set up local AI** button → existing Local provider wizard.  
+- Defaults when Ollama is up: chat/agent = `qwen-coder-32k`, tab completion = `qwen2.5-coder:14b`.
+
+**Wiring (existing services, no new subsystem)**  
+| Button | Service |
+|---|---|
+| ASK | `ICommandService` → `void.sidebar.open` (dismisses overlay so chat is visible) |
+| SHOW | `ILLMMessageService.ollamaUnloadAll()` — `/api/ps`, `keep_alive: 0`, nvidia-smi before/after |
+| BOOST | settings + `ollamaKeepAlive(..., '30m')` |
+| ECO | settings + `keep_alive: 0` |
+| CHECKPOINT | `IVoidSCMService.gitCheckpoint` + toast (no terminal) |
+| RESTORE | list → confirm dialog → reset/stash apply |
+
+Icon files and `voidOnboardingService.ts` were left alone.
+
+**Still needs a session with a working shell:**
+
+```text
+git add CURSOR_TASK_phase2.md
+git commit -m "spec: Phase 2 onboarding panel (Opus executes)"
+git push
+git checkout -b feat/onboarding-panel
+npm run buildreact && npm run compile
+```
+
+Then launch, click all six, `git commit` per button (`onboarding: ASK button`, etc.), push, and open the PR. Ask again once Shell works and I can finish that sequence.

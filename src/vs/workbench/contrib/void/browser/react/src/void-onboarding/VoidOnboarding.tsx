@@ -12,6 +12,7 @@ import { OllamaSetupInstructions, OneClickSwitchButton, SettingsForProvider, Mod
 import { ColorScheme } from '../../../../../../../platform/theme/common/theme.js';
 import ErrorBoundary from '../sidebar-tsx/ErrorBoundary.js';
 import { isLinux } from '../../../../../../../base/common/platform.js';
+import { VoidGitCheckpoint } from '../../../../common/voidSCMTypes.js';
 
 const OVERRIDE_VALUE = false
 
@@ -128,8 +129,8 @@ const featureNameMap: { display: string, featureName: FeatureName }[] = [
 	{ display: 'Source Control', featureName: 'SCM' },
 ];
 
-const AddProvidersPage = ({ pageIndex, setPageIndex }: { pageIndex: number, setPageIndex: (index: number) => void }) => {
-	const [currentTab, setCurrentTab] = useState<TabName>('Free');
+const AddProvidersPage = ({ pageIndex, setPageIndex, initialTab = 'Free' }: { pageIndex: number, setPageIndex: (index: number) => void, initialTab?: TabName }) => {
+	const [currentTab, setCurrentTab] = useState<TabName>(initialTab);
 	const settingsState = useSettingsState();
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -469,6 +470,257 @@ const PrimaryActionButton = ({ children, className, ringSize, ...props }: { chil
 
 type WantToUseOption = 'smart' | 'private' | 'cheap' | 'all'
 
+const VOID_OPEN_SIDEBAR_ACTION_ID = 'void.sidebar.open'
+const BOOST_MODEL = 'qwen-coder-32k'
+const ECO_MODEL = 'qwen2.5-coder:14b'
+const CHAT_FEATURES: FeatureName[] = ['Chat', 'Ctrl+K', 'Apply', 'SCM']
+
+const KursorModeButton = ({ label, onClick, disabled }: { label: string, onClick: () => void, disabled?: boolean }) => {
+	return (
+		<button
+			type="button"
+			disabled={disabled}
+			onClick={onClick}
+			className="px-4 py-2 rounded-lg bg-void-bg-2 hover:bg-void-bg-2/80 text-void-fg-1 text-sm tracking-wide transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed"
+		>
+			{label}
+		</button>
+	)
+}
+
+const KursorControlRow = ({ onSetupLocalAI }: { onSetupLocalAI: () => void }) => {
+	const accessor = useAccessor()
+	const commandService = accessor.get('ICommandService')
+	const voidSettingsService = accessor.get('IVoidSettingsService')
+	const llmMessageService = accessor.get('ILLMMessageService')
+	const notificationService = accessor.get('INotificationService')
+	const nativeHostService = accessor.get('INativeHostService')
+	const workspaceContextService = accessor.get('IWorkspaceContextService')
+	const voidSCMService = accessor.get('IVoidSCMService')
+
+	const [ollamaReachable, setOllamaReachable] = useState<boolean | null>(null)
+	const [busy, setBusy] = useState<string | null>(null)
+	const [status, setStatus] = useState('')
+	const [checkpoints, setCheckpoints] = useState<VoidGitCheckpoint[] | null>(null)
+
+	useEffect(() => {
+		let settled = false
+		const finish = (ok: boolean) => {
+			if (settled) return
+			settled = true
+			if (ok) {
+				setOllamaReachable(true)
+				voidSettingsService.addModel('ollama', BOOST_MODEL)
+				voidSettingsService.addModel('ollama', ECO_MODEL)
+				for (const featureName of CHAT_FEATURES) {
+					voidSettingsService.setModelSelectionOfFeature(featureName, { providerName: 'ollama', modelName: BOOST_MODEL })
+				}
+				voidSettingsService.setModelSelectionOfFeature('Autocomplete', { providerName: 'ollama', modelName: ECO_MODEL })
+			} else {
+				setOllamaReachable(false)
+			}
+		}
+		const timeoutId = setTimeout(() => finish(false), 5000)
+		llmMessageService.ollamaList({
+			providerName: 'ollama',
+			onSuccess: () => finish(true),
+			onError: () => finish(false),
+		})
+		return () => clearTimeout(timeoutId)
+	}, [llmMessageService, voidSettingsService])
+
+	const workspacePath = () => workspaceContextService.getWorkspace().folders[0]?.uri.fsPath
+
+	const pointChatAt = (modelName: string) => {
+		voidSettingsService.addModel('ollama', modelName)
+		for (const featureName of CHAT_FEATURES) {
+			voidSettingsService.setModelSelectionOfFeature(featureName, { providerName: 'ollama', modelName })
+		}
+	}
+
+	const pointTabAt = (modelName: string) => {
+		voidSettingsService.addModel('ollama', modelName)
+		voidSettingsService.setModelSelectionOfFeature('Autocomplete', { providerName: 'ollama', modelName })
+	}
+
+	const onAsk = () => {
+		voidSettingsService.setGlobalSetting('isOnboardingComplete', true)
+		void commandService.executeCommand(VOID_OPEN_SIDEBAR_ACTION_ID)
+	}
+
+	const onShow = async () => {
+		setBusy('SHOW')
+		setStatus('SHOW: unloading models…')
+		try {
+			const result = await llmMessageService.ollamaUnloadAll()
+			const vram = result.vramBeforeMiB !== null && result.vramAfterMiB !== null
+				? ` VRAM ${result.vramBeforeMiB}→${result.vramAfterMiB} MiB`
+				: ''
+			const leftover = result.remaining.length ? ` still loaded: ${result.remaining.join(', ')}` : ' VRAM released'
+			setStatus(`SHOW: unloaded ${result.unloaded.length || 'none'}.${leftover}${vram}`)
+		} catch (err) {
+			setStatus(`SHOW failed: ${err}`)
+			notificationService.info(`SHOW failed: ${err}`)
+		} finally {
+			setBusy(null)
+		}
+	}
+
+	const onBoost = async () => {
+		setBusy('BOOST')
+		setStatus('BOOST: loading qwen-coder-32k…')
+		try {
+			pointChatAt(BOOST_MODEL)
+			pointTabAt(ECO_MODEL)
+			await llmMessageService.ollamaKeepAlive(BOOST_MODEL, '30m')
+			setStatus('BOOST')
+		} catch (err) {
+			setStatus(`BOOST failed: ${err}`)
+			notificationService.info(`BOOST failed: ${err}`)
+		} finally {
+			setBusy(null)
+		}
+	}
+
+	const onEco = async () => {
+		setBusy('ECO')
+		setStatus('ECO: switching to qwen2.5-coder:14b…')
+		try {
+			pointChatAt(ECO_MODEL)
+			pointTabAt(ECO_MODEL)
+			await llmMessageService.ollamaKeepAlive(ECO_MODEL, 0)
+			setStatus('ECO')
+		} catch (err) {
+			setStatus(`ECO failed: ${err}`)
+			notificationService.info(`ECO failed: ${err}`)
+		} finally {
+			setBusy(null)
+		}
+	}
+
+	const onCheckpoint = async () => {
+		const path = workspacePath()
+		if (!path) {
+			notificationService.info('CHECKPOINT: open a folder first.')
+			return
+		}
+		setBusy('CHECKPOINT')
+		const message = `checkpoint ${new Date().toISOString()}`
+		try {
+			const result = await voidSCMService.gitCheckpoint(path, message)
+			setStatus('CHECKPOINT')
+			notificationService.info(`Checkpoint saved: ${message}`)
+			if (result) {
+				setStatus(`CHECKPOINT: ${result.split('\n')[0]}`)
+			}
+		} catch (err) {
+			setStatus(`CHECKPOINT failed: ${err}`)
+			notificationService.info(`CHECKPOINT failed: ${err}`)
+		} finally {
+			setBusy(null)
+		}
+	}
+
+	const onRestore = async () => {
+		const path = workspacePath()
+		if (!path) {
+			notificationService.info('RESTORE: open a folder first.')
+			return
+		}
+		setBusy('RESTORE')
+		try {
+			const list = await voidSCMService.gitListCheckpoints(path)
+			setCheckpoints(list)
+			setStatus(list.length ? 'RESTORE: pick a checkpoint' : 'RESTORE: no checkpoints yet')
+		} catch (err) {
+			setStatus(`RESTORE failed: ${err}`)
+			notificationService.info(`RESTORE failed: ${err}`)
+		} finally {
+			setBusy(null)
+		}
+	}
+
+	const onRestorePick = async (checkpoint: VoidGitCheckpoint) => {
+		const path = workspacePath()
+		if (!path) return
+		const { response } = await nativeHostService.showMessageBox({
+			type: 'warning',
+			message: `Restore ${checkpoint.subject}? This can overwrite local files.`,
+			buttons: ['Restore', 'Cancel'],
+			defaultId: 1,
+			cancelId: 1,
+		})
+		if (response !== 0) return
+		setBusy('RESTORE')
+		try {
+			const result = await voidSCMService.gitRestoreCheckpoint(path, checkpoint)
+			setCheckpoints(null)
+			setStatus(`RESTORE: ${checkpoint.ref}`)
+			notificationService.info(`Restored ${checkpoint.subject}`)
+			if (result) {
+				setStatus(`RESTORE: ${result.split('\n')[0]}`)
+			}
+		} catch (err) {
+			setStatus(`RESTORE failed: ${err}`)
+			notificationService.info(`RESTORE failed: ${err}`)
+		} finally {
+			setBusy(null)
+		}
+	}
+
+	if (ollamaReachable === null) {
+		return <div className="text-void-fg-3 text-base opacity-80">Checking local AI…</div>
+	}
+
+	if (ollamaReachable === false) {
+		return (
+			<PrimaryActionButton onClick={onSetupLocalAI}>
+				Set up local AI
+			</PrimaryActionButton>
+		)
+	}
+
+	return (
+		<div className="flex flex-col items-center gap-6 w-full">
+			<PrimaryActionButton
+				ringSize="xl"
+				className="text-3xl font-light tracking-wide min-w-[280px]"
+				onClick={onAsk}
+				disabled={!!busy}
+			>
+				ASK
+			</PrimaryActionButton>
+			<div className="flex flex-wrap items-center justify-center gap-2">
+				<KursorModeButton label="SHOW" onClick={onShow} disabled={!!busy} />
+				<KursorModeButton label="BOOST" onClick={onBoost} disabled={!!busy} />
+				<KursorModeButton label="ECO" onClick={onEco} disabled={!!busy} />
+				<KursorModeButton label="CHECKPOINT" onClick={onCheckpoint} disabled={!!busy} />
+				<KursorModeButton label="RESTORE" onClick={onRestore} disabled={!!busy} />
+			</div>
+			{status && <div className="text-sm text-void-fg-3 opacity-80 text-center max-w-xl">{busy ? `${busy}…` : status}</div>}
+			{checkpoints && (
+				<div className="w-full max-w-xl bg-void-bg-2/50 rounded-lg p-4 border border-void-border-4 text-left">
+					<div className="text-sm mb-2 text-void-fg-2">Pick a checkpoint</div>
+					{checkpoints.length === 0 && <div className="text-sm text-void-fg-3">No checkpoints yet.</div>}
+					<div className="flex flex-col gap-1 max-h-48 overflow-y-auto">
+						{checkpoints.map(checkpoint => (
+							<button
+								key={`${checkpoint.kind}-${checkpoint.ref}`}
+								type="button"
+								onClick={() => { void onRestorePick(checkpoint) }}
+								className="px-3 py-2 rounded text-left text-sm bg-void-bg-3 hover:brightness-110 text-void-fg-1"
+							>
+								<span className="opacity-60 mr-2">{checkpoint.kind}</span>
+								{checkpoint.subject}
+							</button>
+						))}
+					</div>
+				</div>
+			)}
+		</div>
+	)
+}
+
 const VoidOnboardingContent = () => {
 
 
@@ -479,6 +731,7 @@ const VoidOnboardingContent = () => {
 	const voidSettingsState = useSettingsState()
 
 	const [pageIndex, setPageIndex] = useState(0)
+	const [providerTab, setProviderTab] = useState<TabName>('Free')
 
 
 	// page 1 state
@@ -609,11 +862,12 @@ const VoidOnboardingContent = () => {
 					<FadeIn
 						delayMs={1000}
 					>
-						<PrimaryActionButton
-							onClick={() => { setPageIndex(1) }}
-						>
-							Get Started
-						</PrimaryActionButton>
+						<KursorControlRow
+							onSetupLocalAI={() => {
+								setProviderTab('Local')
+								setPageIndex(1)
+							}}
+						/>
 					</FadeIn>
 
 				</div>
@@ -622,7 +876,7 @@ const VoidOnboardingContent = () => {
 
 		1: <OnboardingPageShell hasMaxWidth={false}
 			content={
-				<AddProvidersPage pageIndex={pageIndex} setPageIndex={setPageIndex} />
+				<AddProvidersPage key={providerTab} pageIndex={pageIndex} setPageIndex={setPageIndex} initialTab={providerTab} />
 			}
 		/>,
 		2: <OnboardingPageShell

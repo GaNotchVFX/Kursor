@@ -5,7 +5,7 @@
 
 import { promisify } from 'util'
 import { exec as _exec } from 'child_process'
-import { IVoidSCMService } from '../common/voidSCMTypes.js'
+import { IVoidSCMService, VoidGitCheckpoint } from '../common/voidSCMTypes.js'
 
 interface NumStat {
 	file: string
@@ -53,6 +53,15 @@ const hasStagedChanges = async (path: string): Promise<boolean> => {
 	return output.length > 0
 }
 
+const gitAllowStderr = async (command: string, path: string): Promise<string> => {
+	const { stdout, stderr } = await exec(`${command}`, { cwd: path })
+	return [stdout, stderr].filter(Boolean).join('\n').trim()
+}
+
+const isSafeGitRef = (ref: string) => {
+	return /^[0-9a-f]{7,40}$/i.test(ref) || /^stash@\{\d+\}$/.test(ref)
+}
+
 export class VoidSCMService implements IVoidSCMService {
 	readonly _serviceBrand: undefined
 
@@ -78,5 +87,51 @@ export class VoidSCMService implements IVoidSCMService {
 
 	gitLog(path: string): Promise<string> {
 		return git('git log --pretty=format:"%h|%s|%ad" --date=short --no-merges -n 5', path)
+	}
+
+	async gitCheckpoint(path: string, message: string): Promise<string> {
+		const safeMessage = message.replace(/"/g, '').slice(0, 200)
+		await gitAllowStderr('git add -A', path)
+		try {
+			return await gitAllowStderr(`git commit -m "${safeMessage}"`, path)
+		} catch (err) {
+			return gitAllowStderr(`git stash push -u -m "${safeMessage}"`, path)
+		}
+	}
+
+	async gitListCheckpoints(path: string): Promise<VoidGitCheckpoint[]> {
+		const checkpoints: VoidGitCheckpoint[] = []
+		try {
+			const log = await gitAllowStderr('git log --pretty=format:"%h|%s" -n 20 --grep="^checkpoint "', path)
+			for (const line of log.split(/\r?\n/)) {
+				const [ref, ...rest] = line.split('|')
+				if (!ref || !rest.length) continue
+				checkpoints.push({ kind: 'commit', ref: ref.trim(), subject: rest.join('|').trim() })
+			}
+		} catch {
+			// no commits yet
+		}
+		try {
+			const stash = await gitAllowStderr('git stash list --pretty=format:"%gd|%s" -n 10', path)
+			for (const line of stash.split(/\r?\n/)) {
+				const [ref, ...rest] = line.split('|')
+				if (!ref || !rest.length) continue
+				if (!rest.join('|').includes('checkpoint')) continue
+				checkpoints.push({ kind: 'stash', ref: ref.trim(), subject: rest.join('|').trim() })
+			}
+		} catch {
+			// no stashes
+		}
+		return checkpoints
+	}
+
+	async gitRestoreCheckpoint(path: string, checkpoint: VoidGitCheckpoint): Promise<string> {
+		if (!isSafeGitRef(checkpoint.ref)) {
+			throw new Error(`Unsafe git ref: ${checkpoint.ref}`)
+		}
+		if (checkpoint.kind === 'stash') {
+			return gitAllowStderr(`git stash apply "${checkpoint.ref}"`, path)
+		}
+		return gitAllowStderr(`git reset --hard "${checkpoint.ref}"`, path)
 	}
 }

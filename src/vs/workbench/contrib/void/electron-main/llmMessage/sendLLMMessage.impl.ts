@@ -20,6 +20,10 @@ import { getSendableReasoningInfo, getModelCapabilities, getProviderCapabilities
 import { extractReasoningWrapper, extractXMLToolsWrapper } from './extractGrammar.js';
 import { availableTools, InternalToolInfo } from '../../common/prompt/prompts.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
+import { promisify } from 'util';
+import { execFile as execFileCb } from 'child_process';
+
+const execFileAsync = promisify(execFileCb);
 
 const getGoogleApiKey = async () => {
 	// module‑level singleton
@@ -646,6 +650,63 @@ const ollamaList = async ({ onSuccess: onSuccess_, onError: onError_, settingsOf
 	}
 	catch (error) {
 		onError({ error: error + '' })
+	}
+}
+
+const queryNvidiaSmiVramMiB = async (): Promise<number | null> => {
+	try {
+		const { stdout } = await execFileAsync('nvidia-smi', ['--query-gpu=memory.used', '--format=csv,noheader,nounits'])
+		const total = stdout
+			.split(/\r?\n/)
+			.map(line => parseInt(line.trim(), 10))
+			.filter(n => !Number.isNaN(n))
+			.reduce((sum, n) => sum + n, 0)
+		return total
+	} catch {
+		return null
+	}
+}
+
+export const ollamaKeepAlive = async ({ settingsOfProvider, modelName, keepAlive }: { settingsOfProvider: SettingsOfProvider, modelName: string, keepAlive: string | number }) => {
+	const thisConfig = settingsOfProvider.ollama
+	const ollama = newOllamaSDK({ endpoint: thisConfig.endpoint })
+	await ollama.generate({
+		model: modelName,
+		prompt: '',
+		keep_alive: keepAlive,
+	})
+}
+
+export const ollamaUnloadAll = async ({ settingsOfProvider }: { settingsOfProvider: SettingsOfProvider }) => {
+	const thisConfig = settingsOfProvider.ollama
+	const ollama = newOllamaSDK({ endpoint: thisConfig.endpoint })
+	const vramBeforeMiB = await queryNvidiaSmiVramMiB()
+	const loaded = await ollama.ps()
+	const unloaded: string[] = []
+	for (const model of loaded.models) {
+		try {
+			await ollama.generate({
+				model: model.name,
+				prompt: '',
+				keep_alive: 0,
+			})
+			unloaded.push(model.name)
+		} catch {
+			await ollama.chat({
+				model: model.name,
+				messages: [],
+				keep_alive: 0,
+			}).catch(() => { /* still try remaining models */ })
+			unloaded.push(model.name)
+		}
+	}
+	const remaining = await ollama.ps()
+	const vramAfterMiB = await queryNvidiaSmiVramMiB()
+	return {
+		unloaded,
+		remaining: remaining.models.map(m => m.name),
+		vramBeforeMiB,
+		vramAfterMiB,
 	}
 }
 

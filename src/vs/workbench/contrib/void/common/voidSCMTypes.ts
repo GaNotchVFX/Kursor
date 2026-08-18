@@ -5,6 +5,12 @@
 
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';
 
+export type VoidGitCheckpoint = {
+	kind: 'commit' | 'stash'
+	ref: string
+	subject: string
+}
+
 export interface IVoidSCMService {
 	readonly _serviceBrand: undefined;
 	/**
@@ -31,6 +37,18 @@ export interface IVoidSCMService {
 	 * @param path Path to the git repository
 	 */
 	gitLog(path: string): Promise<string>
+	/**
+	 * Stage everything and commit (or stash) as a named checkpoint. No terminal is shown.
+	 */
+	gitCheckpoint(path: string, message: string): Promise<string>
+	/**
+	 * List recent checkpoint commits and stashes.
+	 */
+	gitListCheckpoints(path: string): Promise<VoidGitCheckpoint[]>
+	/**
+	 * Restore a checkpoint. Caller must confirm before invoking hard reset.
+	 */
+	gitRestoreCheckpoint(path: string, checkpoint: VoidGitCheckpoint): Promise<string>
 }
 
 export const IVoidSCMService = createDecorator<IVoidSCMService>('voidSCMService')
