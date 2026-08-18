@@ -1434,6 +1434,7 @@ We only need to do it for files that were edited since `from`, ie files between 
 				const { uris: uris_ } = await result
 				uris = uris_
 			} catch (e) {
+				console.error('Error searching for pathnames when resolving a chat link:', e)
 				return null
 			}
 

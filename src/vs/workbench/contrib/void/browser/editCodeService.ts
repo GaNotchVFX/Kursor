@@ -227,8 +227,9 @@ class EditCodeService extends Disposable implements IEditCodeService {
 			this._refreshStylesAndDiffsInURI(model.uri)
 		}
 		// initialize all existing models + initialize when a new model mounts
-		for (let model of this._modelService.getModels()) { initializeModel(model) }
-		this._register(this._modelService.onModelAdded(model => { initializeModel(model) }));
+		const initializeModelAndLogErrors = (model: ITextModel) => { initializeModel(model).catch(e => { console.error('editCodeService: error initializing model', model.uri.fsPath, e) }) }
+		for (let model of this._modelService.getModels()) { initializeModelAndLogErrors(model) }
+		this._register(this._modelService.onModelAdded(model => { initializeModelAndLogErrors(model) }));
 
 
 		// this function adds listeners to refresh styles when editor changes tab

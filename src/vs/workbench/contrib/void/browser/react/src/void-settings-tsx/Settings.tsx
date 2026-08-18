@@ -1538,7 +1538,7 @@ Use Model Context Protocol to provide Agent mode with more tools.
 							`} chatMessageLocation={undefined} />
 									</h4>
 									<div className='my-2'>
-										<VoidButtonBgDarken className='px-4 py-1 w-full max-w-48' onClick={async () => { await mcpService.revealMCPConfigFile() }}>
+										<VoidButtonBgDarken className='px-4 py-1 w-full max-w-48' onClick={async () => { try { await mcpService.revealMCPConfigFile() } catch (e) { console.error('Error opening the MCP config file:', e) } }}>
 											Add MCP Server
 										</VoidButtonBgDarken>
 									</div>

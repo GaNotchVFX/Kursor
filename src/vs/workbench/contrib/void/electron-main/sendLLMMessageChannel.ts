@@ -85,7 +85,8 @@ export class LLMMessageChannel implements IServerChannel {
 			}
 		}
 		catch (e) {
-			console.log('llmMessageChannel: Call Error:', e)
+			console.error(`llmMessageChannel: Call Error on command "${command}":`, e)
+			throw e // propagate to the caller of channel.call() instead of resolving with undefined
 		}
 	}
 

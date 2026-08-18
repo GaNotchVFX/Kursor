@@ -559,6 +559,7 @@ class ConvertToLLMMessageService extends Disposable implements IConvertToLLMMess
 			return voidRules.trim();
 		}
 		catch (e) {
+			console.error('Error reading .voidrules file contents:', e)
 			return ''
 		}
 	}

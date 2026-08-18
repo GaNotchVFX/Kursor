@@ -105,7 +105,8 @@ export class MCPChannel implements IServerChannel {
 			}
 		}
 		catch (e) {
-			console.error('mcp channel: Call Error:', e)
+			console.error(`mcp channel: Call Error on command "${command}":`, e)
+			throw e // propagate to the caller of channel.call() instead of resolving with undefined
 		}
 	}
 

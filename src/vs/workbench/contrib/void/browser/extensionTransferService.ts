@@ -110,8 +110,9 @@ class ExtensionTransferService extends Disposable implements IExtensionTransferS
 										const jsonStr = JSON.stringify(j2)
 										await fileService.writeFile(to, VSBuffer.fromString(jsonStr))
 									}
-									catch {
-										console.log('Error copying extensions.json, skipping')
+									catch (e) {
+										console.error('Error copying extensions.json:', e)
+										errAcc += `Error copying ${from.toString()}: ${e}\n`
 									}
 								}
 							}
@@ -161,8 +162,8 @@ class ExtensionTransferService extends Disposable implements IExtensionTransferS
 							const jsonStr = JSON.stringify(j2)
 							await fileService.writeFile(child.resource, VSBuffer.fromString(jsonStr))
 						}
-						catch {
-							console.log('Error copying extensions.json, skipping')
+						catch (e) {
+							console.error('Error updating extensions.json:', e)
 						}
 					}
 				}

@@ -22,7 +22,8 @@ class ConvertContribWorkbenchContribution extends Disposable implements IWorkben
 		const initializeURI = (uri: URI) => {
 			this.workspaceContext.getWorkspace()
 			const voidRulesURI = URI.joinPath(uri, '.voidrules')
-			this.voidModelService.initializeModel(voidRulesURI)
+			// .voidrules commonly does not exist, so a failure here is expected and non-fatal
+			this.voidModelService.initializeModel(voidRulesURI).catch(() => { })
 		}
 
 		// call
